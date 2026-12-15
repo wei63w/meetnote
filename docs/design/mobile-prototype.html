@@ -1,0 +1,2297 @@
+<!doctype html>
+<!--
+  Open Design · OD Next handheld shell — iPhone (Dynamic Island, left silent/volume keys, right power key).
+  Presentation shell for a phone-app prototype: keep the handset markup and
+  CSS, put the product inside the APP CONTENT slot (`.phone-content`). The
+  shell sets no typography, palette, spacing, or navigation for the app.
+  Derived from the Open Design mobile-app template (Apache-2.0).
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MeetNote · 会议</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* OD-LAYOUT-PRIMITIVES v1 — structure only: display, flex/grid, overflow, wrapping, ratio, geometry.
+       Put this @layer first; product CSS outside the layer wins ordinary layout rules.
+       Native hidden and closed-dialog states take precedence over component display rules. */
+    @layer od-layout {
+      [hidden]:not([hidden="until-found" i]) { display: none !important; }
+      dialog:not([open]) { display: none !important; }
+
+      :where(.od-stack,.od-row,.od-row-top,.od-cluster,.od-grid,.od-field,.od-stat,.od-cell,.od-tile) > :where(*) { min-width: 0; }
+
+      /* containers */
+      .od-stack   { display: flex; flex-direction: column; gap: var(--od-gap, 8px); }
+      .od-row     { display: flex; align-items: center; gap: var(--od-gap, 8px); }
+      .od-row-top { display: flex; align-items: flex-start; gap: var(--od-gap, 8px); }
+      .od-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--od-gap, 8px); }
+      .od-fill    { flex: 1 1 0; min-width: 0; }
+      .od-fixed   { flex: none; }
+      .od-grid    { display: grid; gap: var(--od-gap, 12px); grid-template-columns: repeat(var(--od-cols, 3), minmax(0, 1fr)); }
+
+      /* stacked information: each piece is its own line — never sibling inline spans */
+      .od-stat, .od-field, .od-cell { display: grid; gap: var(--od-gap, 2px); }
+      :where(.od-stat,.od-field,.od-cell) > :where(*) { display: block; }
+      .od-tile { display: grid; grid-template-rows: auto 1fr; }
+      :where(.od-tile) > :where(*) { display: block; }
+
+      /* media keeps its intrinsic ratio by default; never a distorted or cropped
+         cover by accident. height:auto lets the ratio win over an <img height="…">
+         attribute. Cropping to a uniform box is an explicit opt-in: set --od-ratio
+         AND add .od-media-cover together (per the core rule, only where a crop is
+         deliberate — tile thumbs, decorative fills — never on full-frame content). */
+      .od-media { display: block; width: 100%; height: auto; aspect-ratio: var(--od-ratio, auto); }
+      .od-media-cover { object-fit: cover; }
+
+      /* functional inline SVG icons opt into bounded geometry; content SVGs keep their own */
+      .od-icon { display: inline-block; inline-size: var(--od-icon-size, 1em); block-size: var(--od-icon-size, 1em); flex: none; }
+
+      /* data text only — authored copy is rewritten to its budget instead */
+      .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      .od-clamp-2, .od-clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+      .od-clamp-2 { -webkit-line-clamp: 2; }
+      .od-clamp-3 { -webkit-line-clamp: 3; }
+      .od-lines-2 { min-height: calc(2 * 1.4em); }   /* block-level reservation for a shared baseline */
+      .od-nowrap  { white-space: nowrap; }           /* 数字+单位 · 价格+起 · 日期+星期 */
+      .od-keep    { word-break: keep-all; overflow-wrap: anywhere; } /* CJK labels break at spaces / <wbr> first */
+
+      /* screen skeleton (optional): bars take their own space, the middle scrolls — no padding guessed for chrome */
+      .od-screen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+      .od-scroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+
+      /* horizontal rail: the next item peeks at the edge; trailing room survives overflow */
+      .od-rail { display: flex; gap: var(--od-gap, 8px); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+                 padding-inline: var(--od-rail-pad, 16px); scroll-padding-inline: var(--od-rail-pad, 16px); }
+      .od-rail::-webkit-scrollbar { display: none; }
+      :where(.od-rail) > :where(*) { flex: none; scroll-snap-align: start; }
+      :where(.od-rail) > :where(:last-child) { margin-inline-end: var(--od-rail-pad, 16px); }
+
+      .od-spacer { flex: none; visibility: hidden; pointer-events: none; }
+      .od-touch  { min-width: 44px; min-height: 44px; }
+    }
+    :root [hidden]:where(:not([hidden="until-found" i])) { display: none; }
+    /* /OD-LAYOUT-PRIMITIVES v1 */
+
+    :root {
+      --phone-screen-width: 393px;
+      --phone-screen-height: 852px;
+      --phone-bezel: 12px;
+      --phone-outer-radius: 60px;
+      --phone-screen-radius: 48px;
+      --phone-safe-top: 59px;
+      --phone-safe-bottom: 34px;
+      --phone-system-fg: #111214;
+      --phone-screen-bg: #f7f7f8;
+      --phone-stage-bg: #e9ebee;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 32px;
+      background:
+        radial-gradient(circle at 50% 16%, rgba(255,255,255,.92), transparent 34%),
+        var(--phone-stage-bg, #e9ebee);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      color: #17181a;
+    }
+
+    .phone-frame {
+      position: relative;
+      width: calc(var(--phone-screen-width, 393px) + var(--phone-bezel, 12px) * 2);
+      height: calc(var(--phone-screen-height, 852px) + var(--phone-bezel, 12px) * 2);
+      padding: var(--phone-bezel, 12px);
+      border-radius: var(--phone-outer-radius, 60px);
+      background:
+        linear-gradient(145deg, rgba(255,255,255,.18), transparent 17%),
+        linear-gradient(160deg, #3a3a3d 0%, #1d1d20 47%, #09090b 100%);
+      box-shadow:
+        inset 0 0 0 1px rgba(255,255,255,.13),
+        inset 0 0 0 2px rgba(0,0,0,.9),
+        0 34px 70px -20px rgba(0,0,0,.55),
+        0 12px 28px -12px rgba(0,0,0,.36);
+      isolation: isolate;
+    }
+
+    .phone-frame::before,
+    .phone-frame::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      top: 102px;
+      bottom: 102px;
+      width: 3px;
+      border-radius: 3px;
+      background: linear-gradient(
+        to bottom,
+        transparent,
+        rgba(255,255,255,.13) 12%,
+        transparent 22%,
+        transparent 78%,
+        rgba(255,255,255,.08) 90%,
+        transparent
+      );
+    }
+    .phone-frame::before { left: -1px; }
+    .phone-frame::after { right: -1px; }
+
+    .hardware-button {
+      position: absolute;
+      width: 4px;
+      border-radius: 3px;
+      background: linear-gradient(90deg, #050506, #242428 58%, #08080a);
+      box-shadow: inset 0 1px rgba(255,255,255,.08);
+    }
+    .hardware-button.silent { left: -3px; top: 175px; height: 34px; }
+    .hardware-button.volume-up { left: -3px; top: 225px; height: 62px; }
+    .hardware-button.volume-down { left: -3px; top: 299px; height: 62px; }
+    .hardware-button.power { right: -3px; top: 252px; height: 104px; }
+
+    .phone-screen {
+      position: relative;
+      width: var(--phone-screen-width, 393px);
+      height: var(--phone-screen-height, 852px);
+      overflow: hidden;
+      border-radius: var(--phone-screen-radius, 48px);
+      background: var(--phone-screen-bg, #f7f7f8);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+    }
+
+    .phone-content {
+      position: absolute;
+      inset: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding-top: var(--phone-safe-top, 59px);
+      padding-bottom: var(--phone-safe-bottom, 34px);
+      background: var(--phone-screen-bg, #f7f7f8);
+    }
+    .phone-content::-webkit-scrollbar { display: none; }
+
+    .dynamic-island {
+      position: absolute;
+      z-index: 20;
+      top: 11px;
+      left: 50%;
+      width: 126px;
+      height: 37px;
+      transform: translateX(-50%);
+      border-radius: 999px;
+      background: #000;
+      box-shadow: inset 0 -1px 1px rgba(255,255,255,.05);
+      pointer-events: none;
+    }
+
+    .status-bar {
+      position: absolute;
+      z-index: 15;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--phone-safe-top, 59px);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding: 18px 27px 0;
+      color: var(--phone-system-fg, #111214);
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -.01em;
+      pointer-events: none;
+      transition: color 180ms ease-out;
+    }
+    .status-icons { display: inline-flex; align-items: center; gap: 6px; }
+    .status-icons svg { display: block; width: 17px; height: 11px; fill: currentColor; }
+    .status-icons .battery { width: 25px; }
+
+    .home-indicator {
+      position: absolute;
+      z-index: 20;
+      left: 50%;
+      bottom: 8px;
+      width: 134px;
+      height: 5px;
+      transform: translateX(-50%);
+      border-radius: 999px;
+      background: var(--phone-system-fg, #111214);
+      opacity: .9;
+      pointer-events: none;
+      transition: background-color 180ms ease-out;
+    }
+
+    /* Dark recording focus: status bar + home indicator flip to light chrome. */
+    .phone-screen.is-dark { --phone-system-fg: #D9DFEE; }
+    .phone-screen.is-dark .phone-content { background: var(--dark-bg, #0A0E1A); }
+
+    /* Presentation scaling: keep the whole handset visible on short viewports. */
+    @media (max-height: 939px) { .phone-frame { zoom: 0.9; } }
+    @media (max-height: 851px) { .phone-frame { zoom: 0.82; } }
+    @media (max-height: 781px) { .phone-frame { zoom: 0.74; } }
+    @media (max-height: 711px) { .phone-frame { zoom: 0.66; } }
+    /* Narrow viewports: the handset chrome collapses and the screen fills the
+       viewport, so the app behaves like a real phone page instead of
+       scrolling sideways. */
+    @media (max-width: 480px) {
+      body { padding: 0; display: block; }
+      .phone-frame { width: 100%; height: 100dvh; padding: 0; border-radius: 0; background: none; box-shadow: none; zoom: 1; }
+      .phone-frame::before, .phone-frame::after, .hardware-button { display: none; }
+      .phone-screen { width: 100%; height: 100%; border-radius: 0; }
+    }
+
+    /* ============================================================
+       MeetNote product tokens — cool tech light, electric blue
+       ============================================================ */
+    :root {
+      --bg: #F4F6FA;
+      --surface: #FFFFFF;
+      --surface-2: #F8FAFD;
+      --line: #E7EBF2;
+      --line-strong: #D6DCE8;
+      --ink: #101828;
+      --ink-2: #3C465A;
+      --ink-3: #5A6478;
+      --accent: #1F5CFF;
+      --accent-deep: #1643C9;
+      --accent-soft: #EAF0FF;
+      --accent-line: #C6D5FF;
+
+      --dark-bg: #0A0E1A;
+      --dark-surface: #141B2E;
+      --dark-line: #232C42;
+      --dark-ink: #F4F6FC;
+      --dark-ink-2: #C2C9DA;
+      --dark-ink-3: #8A93A9;
+
+      --gutter: 20px;
+      --r-xs: 6px;
+      --r-sm: 8px;
+      --r-md: 12px;
+      --r-lg: 14px;
+      --font-body: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+      --font-display: "Outfit", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+    }
+
+    body .phone-content { overflow: hidden; }
+
+    .app {
+      position: relative;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .view {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      height: 100%;
+    }
+    .list-view,
+    .rec-view { grid-template-rows: auto minmax(0, 1fr) auto; }
+    .detail-view,
+    .settings-view { grid-template-rows: auto minmax(0, 1fr); }
+    .rec-view { background: var(--dark-bg); color: var(--dark-ink); }
+
+    .sr-only {
+      position: absolute;
+      width: 1px; height: 1px;
+      margin: -1px; padding: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    :where(button, input, [tabindex]):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .rec-view :where(button, input):focus-visible { outline-color: #6F93FF; }
+
+    /* ---------- shared bar chrome ---------- */
+    .icon-btn {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--ink);
+      cursor: pointer;
+      transition: background-color 160ms ease-out;
+    }
+    .icon-btn:hover { background: var(--surface-2); }
+    .icon-btn:active { background: var(--line); }
+    .icon-btn.is-dark { color: var(--dark-ink-3); }
+    .icon-btn.is-dark:hover { background: var(--dark-surface); }
+    .icon-btn.is-dark:active { background: var(--dark-line); }
+
+    .sub-bar {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 6px var(--gutter) 4px;
+    }
+    .sub-bar-label {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      color: var(--ink-3);
+    }
+    .bar-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -.01em;
+      color: var(--ink);
+    }
+
+    /* ---------- list: top bar ---------- */
+    .app-bar {
+      padding: 10px var(--gutter) 14px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brandline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 38px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand-mark { display: block; width: 24px; height: 24px; }
+    .brand-name {
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -.01em;
+      color: var(--ink);
+    }
+
+    .title-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .page-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 30px;
+      line-height: 1.15;
+      font-weight: 700;
+      letter-spacing: -.035em;
+      color: var(--ink);
+    }
+    .date-stamp {
+      font-size: 12px;
+      color: var(--ink-3);
+      letter-spacing: .01em;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .search {
+      position: relative;
+      display: flex;
+      align-items: center;
+      margin-top: 12px;
+    }
+    .search-ic {
+      position: absolute;
+      left: 14px;
+      color: var(--ink-3);
+      pointer-events: none;
+    }
+    .search input {
+      width: 100%;
+      height: 44px;
+      margin: 0;
+      padding: 0 44px 0 40px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--r-md);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 15px;
+      line-height: 1;
+      appearance: none;
+      -webkit-appearance: none;
+      transition: border-color 160ms ease-out;
+    }
+    .search input::placeholder { color: var(--ink-3); opacity: 1; }
+    .search input::-webkit-search-cancel-button,
+    .search input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
+    .search input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(31, 92, 255, .12);
+    }
+    .search-clear {
+      position: absolute;
+      right: 3px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--ink-3);
+      cursor: pointer;
+    }
+    .search-clear:hover { color: var(--ink); }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .chip {
+      min-height: 38px;
+      padding: 0 15px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--r-md);
+      background: var(--surface);
+      color: var(--ink-2);
+      font-family: var(--font-body);
+      font-size: 13.5px;
+      font-weight: 500;
+      letter-spacing: .01em;
+      cursor: pointer;
+      transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
+    }
+    .chip.is-active {
+      background: var(--accent-soft);
+      border-color: var(--accent-line);
+      color: var(--accent-deep);
+      font-weight: 600;
+    }
+    @media (hover: hover) {
+      .chip:hover { border-color: var(--accent-line); color: var(--accent-deep); }
+    }
+
+    .list-summary {
+      margin: 12px 0 0;
+      font-size: 12px;
+      color: var(--ink-3);
+      letter-spacing: .01em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ---------- list: rows ---------- */
+    .list-scroll { padding-bottom: 8px; }
+
+    .group + .group { margin-top: 6px; }
+    .group-head {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin: 0;
+      padding: 18px var(--gutter) 6px;
+    }
+    .group-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: .01em;
+      color: var(--ink);
+    }
+    .group-date {
+      font-size: 11.5px;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+    }
+    .group-count {
+      margin-left: auto;
+      font-size: 11.5px;
+      color: var(--ink-3);
+    }
+
+    .rows {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .meeting {
+      border-bottom: 1px solid var(--line);
+      margin: 0 var(--gutter);
+    }
+
+    .meeting-head {
+      display: grid;
+      grid-template-columns: 46px minmax(0, 1fr) auto;
+      gap: 12px;
+      width: 100%;
+      padding: 13px 0;
+      margin: 0;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      font-family: var(--font-body);
+      color: inherit;
+      cursor: pointer;
+      border-radius: var(--r-sm);
+    }
+    .meeting-head:active { background: rgba(16, 24, 40, .03); }
+
+    .when { display: grid; gap: 3px; padding-top: 1px; }
+    .when-time {
+      font-family: var(--font-display);
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+    .when-sub {
+      font-size: 11px;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+    }
+    .meeting.is-live .when-time { color: var(--accent); }
+
+    .m-main { display: grid; gap: 6px; }
+    .m-title {
+      font-size: 15.5px;
+      font-weight: 600;
+      line-height: 1.35;
+      letter-spacing: -.005em;
+      color: var(--ink);
+    }
+    .m-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .avatars { display: flex; align-items: center; padding-left: 2px; }
+    .av {
+      width: 20px;
+      height: 20px;
+      margin-left: -6px;
+      border: 1.5px solid var(--bg);
+      border-radius: 50%;
+      background: #EDF0F6;
+      color: var(--ink-2);
+      font-size: 9.5px;
+      font-weight: 600;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+    }
+    .av:first-child { margin-left: 0; }
+    .av-more { background: var(--surface); color: var(--ink-3); font-size: 9px; }
+    .meta-text {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      white-space: nowrap;
+    }
+
+    .m-end {
+      display: grid;
+      justify-items: end;
+      align-items: center;
+      gap: 7px;
+    }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      white-space: nowrap;
+      color: var(--ink-2);
+    }
+    .status::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #C4CBD8;
+    }
+    .status[data-status="done"] { color: var(--accent-deep); }
+    .status[data-status="done"]::before { background: var(--accent); }
+    .status[data-status="pending"]::before { background: #C4CBD8; }
+    .status[data-status="live"] { color: var(--accent-deep); }
+    .status[data-status="live"]::before {
+      background: var(--accent);
+      animation: beat 2s ease-in-out infinite;
+    }
+    @keyframes beat {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: .35; transform: scale(.8); }
+    }
+
+    .chev {
+      color: var(--ink-3);
+    }
+
+    /* ---------- empty state ---------- */
+    .empty {
+      display: grid;
+      justify-items: center;
+      gap: 10px;
+      padding: 54px var(--gutter) 40px;
+      text-align: center;
+    }
+    .empty-ic {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .empty-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .empty-desc {
+      margin: 0;
+      max-width: 30ch;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--ink-3);
+      overflow-wrap: anywhere;
+    }
+    .empty-btn {
+      min-height: 44px;
+      margin-top: 6px;
+      padding: 0 18px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--r-md);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .empty-btn:hover { border-color: var(--accent-line); color: var(--accent-deep); }
+
+    /* ---------- dock ---------- */
+    .dock {
+      display: grid;
+      gap: 9px;
+      padding: 12px var(--gutter) 14px;
+      border-top: 1px solid var(--line);
+      background: var(--bg);
+    }
+    .record {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 52px;
+      border: 1px solid var(--accent);
+      border-radius: var(--r-lg);
+      background: var(--accent);
+      color: #FFFFFF;
+      font-family: var(--font-body);
+      font-size: 15.5px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      cursor: pointer;
+      transition: background-color 160ms ease-out, transform 120ms ease-out;
+    }
+    .record:active { transform: scale(.99); background: var(--accent-deep); }
+    @media (hover: hover) {
+      .record:hover { background: var(--accent-deep); }
+    }
+    .dock-note {
+      margin: 0;
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--ink-3);
+      letter-spacing: .01em;
+    }
+
+    /* ---------- toast ---------- */
+    .toast {
+      position: absolute;
+      left: var(--gutter);
+      right: var(--gutter);
+      bottom: 104px;
+      z-index: 30;
+      padding: 11px 14px;
+      border-radius: var(--r-md);
+      background: #101828;
+      color: #F3F5FA;
+      font-size: 13px;
+      line-height: 1.4;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 180ms ease-out, transform 180ms ease-out;
+      pointer-events: none;
+    }
+    .toast.is-shown { opacity: 1; transform: none; }
+
+    /* ---------- recording screen (dark focus) ---------- */
+    .rec-top {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      padding: 8px var(--gutter) 0;
+    }
+    .rec-close { justify-self: start; }
+    .rec-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: .02em;
+      color: var(--dark-ink-2);
+    }
+    .rec-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: beat 2s ease-in-out infinite;
+    }
+    .rec-view.is-paused .rec-dot { background: var(--dark-ink-3); animation: none; }
+    .rec-view.is-paused .rec-state { color: var(--dark-ink-3); }
+
+    .rec-main {
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      gap: 18px;
+      padding: 0 var(--gutter) 24px;
+    }
+    .wave {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      height: 44px;
+    }
+    .wave span {
+      flex: none;
+      width: 3px;
+      height: 100%;
+      border-radius: 2px;
+      background: var(--accent);
+      opacity: .9;
+      transform-origin: center;
+      animation: waveBar 1s ease-in-out infinite;
+    }
+    .rec-view.is-paused .wave span { animation-play-state: paused; opacity: .38; }
+    @keyframes waveBar {
+      0%, 100% { transform: scaleY(.22); }
+      50% { transform: scaleY(1); }
+    }
+    .rec-clock {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 58px;
+      font-weight: 500;
+      line-height: 1.1;
+      letter-spacing: -.04em;
+      font-variant-numeric: tabular-nums;
+      color: var(--dark-ink);
+      white-space: nowrap;
+    }
+    .rec-view.is-paused .rec-clock { color: var(--dark-ink-2); }
+    .rec-hint {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.5;
+      letter-spacing: .01em;
+      color: var(--dark-ink-3);
+    }
+
+    .rec-dock {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 12px var(--gutter) 16px;
+    }
+    .rec-secondary,
+    .rec-primary {
+      min-height: 52px;
+      border-radius: var(--r-lg);
+      font-family: var(--font-body);
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      cursor: pointer;
+      transition: background-color 160ms ease-out, border-color 160ms ease-out, transform 120ms ease-out;
+    }
+    .rec-secondary {
+      border: 1px solid var(--dark-line);
+      background: var(--dark-surface);
+      color: var(--dark-ink);
+    }
+    .rec-primary {
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+    .rec-secondary:active,
+    .rec-primary:active { transform: scale(.99); }
+    .rec-primary:active { background: var(--accent-deep); }
+    @media (hover: hover) {
+      .rec-secondary:hover { border-color: var(--accent-line); }
+      .rec-primary:hover { background: var(--accent-deep); }
+    }
+
+    /* ---------- end-recording confirmation ---------- */
+    .scrim {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      display: grid;
+      place-items: center;
+      padding: 0 28px;
+      background: rgba(8, 12, 22, .55);
+      animation: fade 160ms ease-out both;
+    }
+    @keyframes fade {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .confirm {
+      width: 100%;
+      padding: 20px 18px 16px;
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      text-align: center;
+      animation: rise 180ms ease-out both;
+    }
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(6px) scale(.99); }
+      to { opacity: 1; transform: none; }
+    }
+    .confirm-title {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -.01em;
+      color: var(--ink);
+    }
+    .confirm-desc {
+      margin: 0 0 18px;
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--ink-3);
+    }
+    .confirm-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .confirm-actions button {
+      min-height: 46px;
+      border-radius: var(--r-md);
+      font-family: var(--font-body);
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      cursor: pointer;
+      transition: background-color 160ms ease-out, border-color 160ms ease-out;
+    }
+    .confirm-cancel {
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .confirm-ok {
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+    @media (hover: hover) {
+      .confirm-cancel:hover { border-color: var(--accent-line); color: var(--accent-deep); }
+      .confirm-ok:hover { background: var(--accent-deep); }
+    }
+
+    /* ---------- detail: header + segmented ---------- */
+    .detail-head {
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg);
+    }
+    .detail-title-block {
+      padding: 8px var(--gutter) 14px;
+    }
+    .detail-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 22px;
+      line-height: 1.25;
+      font-weight: 700;
+      letter-spacing: -.02em;
+      color: var(--ink);
+    }
+    .detail-meta {
+      margin: 8px 0 0;
+      font-size: 12.5px;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .01em;
+    }
+
+    .segmented {
+      display: flex;
+      margin: 0 var(--gutter);
+      padding: 3px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface-2);
+    }
+    .seg-btn {
+      flex: 1;
+      min-height: 36px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--ink-3);
+      font-family: var(--font-body);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: .01em;
+      cursor: pointer;
+      transition: background-color 160ms ease-out, color 160ms ease-out, box-shadow 160ms ease-out;
+    }
+    .seg-btn.is-active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 3px rgba(16, 24, 40, .1);
+    }
+
+    .detail-scroll { padding: 0 var(--gutter) 20px; }
+    .seg-panel { padding-top: 16px; }
+
+    .tl {
+      position: relative;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .tl::before {
+      content: "";
+      position: absolute;
+      left: 3.5px;
+      top: 7px;
+      bottom: 10px;
+      width: 1px;
+      background: var(--line-strong);
+    }
+    .tl-item {
+      position: relative;
+      display: grid;
+      gap: 3px;
+      padding: 0 0 15px 18px;
+    }
+    .tl-item::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 4px;
+      width: 8px;
+      height: 8px;
+      border: 1.5px solid var(--accent);
+      border-radius: 50%;
+      background: var(--bg);
+    }
+    .tl-item:last-child { padding-bottom: 0; }
+    .tl-head {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      min-width: 0;
+    }
+    .tl-speaker {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .tl-time {
+      font-family: var(--font-display);
+      font-size: 11px;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .tl-text {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--ink-2);
+      overflow-wrap: anywhere;
+    }
+
+    .summary-block {
+      display: grid;
+      gap: 14px;
+    }
+    .summary-block-label {
+      margin: 0;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .09em;
+      color: var(--ink-3);
+    }
+    .summary-text {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.7;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+    .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag {
+      padding: 3px 9px;
+      border-radius: var(--r-xs);
+      background: var(--accent-soft);
+      color: var(--accent-deep);
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .summary-empty {
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      padding: 34px 20px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      text-align: center;
+    }
+    .gen-ic {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .summary-empty-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .summary-empty-desc {
+      margin: 0;
+      max-width: 32ch;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--ink-3);
+      overflow-wrap: anywhere;
+    }
+    .gen-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 46px;
+      margin-top: 10px;
+      padding: 0 22px;
+      border: 1px solid var(--accent);
+      border-radius: var(--r-md);
+      background: var(--accent);
+      color: #FFFFFF;
+      font-family: var(--font-body);
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      cursor: pointer;
+      transition: background-color 160ms ease-out, transform 120ms ease-out;
+    }
+    .gen-btn:active { transform: scale(.99); background: var(--accent-deep); }
+    .gen-btn:disabled { opacity: .7; cursor: default; }
+    @media (hover: hover) {
+      .gen-btn:hover:not(:disabled) { background: var(--accent-deep); }
+    }
+
+    /* ---------- settings: LLM ---------- */
+    .settings-bar { padding: 8px var(--gutter); }
+    .settings-scroll { padding: 4px var(--gutter) 28px; }
+
+    .set-section + .set-section { margin-top: 24px; }
+    .set-heading {
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: .08em;
+      color: var(--ink-3);
+    }
+    .set-card {
+      display: grid;
+      gap: 12px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+    }
+    .set-label {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .set-desc {
+      margin: -6px 0 0;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--ink-3);
+    }
+    .key-input {
+      width: 100%;
+      height: 46px;
+      margin: 0;
+      padding: 0 14px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--r-md);
+      background: var(--surface-2);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 15px;
+      letter-spacing: .02em;
+      appearance: none;
+      -webkit-appearance: none;
+      transition: border-color 160ms ease-out;
+    }
+    .key-input::placeholder { color: var(--ink-3); opacity: 1; }
+    .key-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(31, 92, 255, .12);
+    }
+    .key-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .key-status {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+    }
+    .key-status.is-ready { color: var(--accent-deep); font-weight: 600; }
+
+    .primary-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 0 20px;
+      border: 1px solid var(--accent);
+      border-radius: var(--r-md);
+      background: var(--accent);
+      color: #FFFFFF;
+      font-family: var(--font-body);
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      cursor: pointer;
+      transition: background-color 160ms ease-out, transform 120ms ease-out;
+    }
+    .primary-btn:active { transform: scale(.99); background: var(--accent-deep); }
+    @media (hover: hover) {
+      .primary-btn:hover { background: var(--accent-deep); }
+    }
+
+    .set-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .set-row-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .set-row-sub {
+      margin: 4px 0 0;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--ink-3);
+    }
+    .set-status {
+      font-size: 12.5px;
+      color: var(--ink-3);
+    }
+    .set-status.is-ready { color: var(--accent-deep); font-weight: 600; }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 50px;
+      height: 30px;
+      flex: none;
+    }
+    .switch input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .switch .track {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: var(--line-strong);
+      transition: background-color 180ms ease-out;
+      pointer-events: none;
+    }
+    .switch .track::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(16, 24, 40, .28);
+      transition: transform 180ms ease-out;
+    }
+    .switch input:checked + .track { background: var(--accent); }
+    .switch input:checked + .track::after { transform: translateX(20px); }
+    .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .privacy-text {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.7;
+      color: var(--ink-2);
+      overflow-wrap: anywhere;
+    }
+    .version-note {
+      margin: 26px 0 0;
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--ink-3);
+      letter-spacing: .02em;
+    }
+
+    .icon-14 { --od-icon-size: 14px; }
+    .icon-16 { --od-icon-size: 16px; }
+    .icon-18 { --od-icon-size: 18px; }
+    .icon-20 { --od-icon-size: 20px; }
+    .icon-26 { --od-icon-size: 26px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .001ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="phone-frame" data-phone-shell data-platform="iphone">
+    <span class="hardware-button silent" aria-hidden="true"></span>
+    <span class="hardware-button volume-up" aria-hidden="true"></span>
+    <span class="hardware-button volume-down" aria-hidden="true"></span>
+    <span class="hardware-button power" aria-hidden="true"></span>
+
+    <section class="phone-screen" data-phone-screen>
+      <main class="phone-content" data-phone-content>
+        <!-- APP CONTENT START -->
+        <div class="app">
+          <!-- ===================== LIST ===================== -->
+          <div class="view list-view" id="listView">
+            <header class="app-bar">
+              <div class="brandline">
+                <span class="brand">
+                  <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="0" y="0" width="24" height="24" rx="7" fill="#EAF0FF" />
+                    <path d="M6.6 13.4v-2.8M9.6 15.6V8.4M12.6 13.9V10.1M15.6 16.4V7.6M18.6 12.6v-1.2"
+                          fill="none" stroke="#1F5CFF" stroke-width="1.7" stroke-linecap="round" />
+                  </svg>
+                  <span class="brand-name">MeetNote</span>
+                </span>
+                <button class="icon-btn" id="settingsBtn" type="button" aria-label="打开 LLM 设置">
+                  <svg class="od-icon icon-20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3.2" />
+                    <path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.4 1a7.6 7.6 0 0 0-2.6-1.5L14 2.6h-4l-.4 2.5a7.6 7.6 0 0 0-2.6 1.5l-2.4-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.4-1a7.6 7.6 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.4 1 2-3.4-2-1.5Z" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="title-row">
+                <h1 class="page-title">会议</h1>
+                <span class="date-stamp">12月16日 周三</span>
+              </div>
+
+              <div class="search">
+                <svg class="od-icon search-ic icon-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="6.2" />
+                  <path d="M15.7 15.7 20 20" />
+                </svg>
+                <label class="sr-only" for="searchInput">搜索会议</label>
+                <input id="searchInput" type="search" role="searchbox" autocomplete="off" spellcheck="false" placeholder="搜索会议标题或参会人" aria-describedby="listMeta" />
+                <button class="search-clear" id="searchClear" type="button" aria-label="清除搜索" hidden>
+                  <svg class="od-icon icon-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="filters" role="group" aria-label="筛选会议">
+                <button class="chip is-active" type="button" data-filter="all" aria-pressed="true">全部</button>
+                <button class="chip" type="button" data-filter="today" aria-pressed="false">今天</button>
+                <button class="chip" type="button" data-filter="week" aria-pressed="false">本周</button>
+                <button class="chip" type="button" data-filter="pending" aria-pressed="false">待总结</button>
+              </div>
+
+              <p class="list-summary" id="listMeta" aria-live="polite">共 8 场 · 3 场待总结</p>
+            </header>
+
+            <div class="od-scroll list-scroll" id="scroller">
+              <section id="list" aria-label="会议列表"></section>
+            </div>
+
+            <footer class="dock">
+              <button class="record" id="recordBtn" type="button">
+                <svg class="od-icon icon-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="3" width="6" height="10.5" rx="3" />
+                  <path d="M5.6 11.2a6.4 6.4 0 0 0 12.8 0" />
+                  <path d="M12 17.6V21" />
+                </svg>
+                <span>开始录音</span>
+              </button>
+              <p class="dock-note">录音结束后自动生成说话人时间线与小结</p>
+            </footer>
+          </div>
+
+          <!-- ===================== RECORDING ===================== -->
+          <section class="view rec-view" id="recView" hidden aria-label="录音中">
+            <header class="rec-top">
+              <button class="icon-btn is-dark rec-close" id="recClose" type="button" aria-label="退出录音">
+                <svg class="od-icon icon-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+              <span class="rec-state">
+                <span class="rec-dot" aria-hidden="true"></span>
+                <span id="recStateText">录音中</span>
+              </span>
+              <span aria-hidden="true"></span>
+            </header>
+
+            <div class="rec-main">
+              <div class="wave" id="wave" aria-hidden="true"></div>
+              <p class="rec-clock" id="recClock" role="timer">00:12:36</p>
+              <p class="rec-hint">请将手机靠近发言人</p>
+            </div>
+
+            <footer class="rec-dock">
+              <button class="rec-secondary" id="pauseBtn" type="button">暂停</button>
+              <button class="rec-primary" id="endBtn" type="button">结束</button>
+            </footer>
+          </section>
+
+          <!-- ===================== DETAIL ===================== -->
+          <section class="view detail-view" id="detailView" hidden aria-label="会议详情">
+            <header class="detail-head">
+              <div class="sub-bar">
+                <button class="icon-btn" id="detailBack" type="button" aria-label="返回会议列表">
+                  <svg class="od-icon icon-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M15 6l-6 6 6 6" />
+                  </svg>
+                </button>
+                <span class="sub-bar-label">会议详情</span>
+              </div>
+              <div class="detail-title-block">
+                <h1 class="detail-title" id="detailTitle">产品周会</h1>
+                <p class="detail-meta" id="detailMeta">12月16日 · 09:30 · 42 分钟 · 6 人</p>
+              </div>
+              <div class="segmented" role="tablist" aria-label="切换转写与小结">
+                <button class="seg-btn is-active" data-seg="transcript" type="button" role="tab" aria-selected="true">转写</button>
+                <button class="seg-btn" data-seg="summary" type="button" role="tab" aria-selected="false">小结</button>
+              </div>
+            </header>
+            <div class="od-scroll detail-scroll">
+              <div class="seg-panel" id="transcriptPanel"></div>
+              <div class="seg-panel" id="summaryPanel" hidden></div>
+            </div>
+          </section>
+
+          <!-- ===================== SETTINGS ===================== -->
+          <section class="view settings-view" id="settingsView" hidden aria-label="LLM 设置">
+            <header class="sub-bar settings-bar">
+              <button class="icon-btn" id="settingsBack" type="button" aria-label="返回会议列表">
+                <svg class="od-icon icon-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M15 6l-6 6 6 6" />
+                </svg>
+              </button>
+              <h1 class="bar-title">LLM 设置</h1>
+            </header>
+
+            <div class="od-scroll settings-scroll">
+              <section class="set-section">
+                <h2 class="set-heading">云服务</h2>
+                <div class="set-card">
+                  <label class="set-label" for="apiKeyInput">云 API Key</label>
+                  <p class="set-desc">使用云端大模型生成会议小结。密钥仅保存在本机，不会上传到服务器。</p>
+                  <input class="key-input" id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 API Key" />
+                  <div class="key-row">
+                    <button class="primary-btn" id="saveKeyBtn" type="button">保存密钥</button>
+                    <span class="key-status" id="keyStatus">尚未配置</span>
+                  </div>
+                </div>
+              </section>
+
+              <section class="set-section">
+                <h2 class="set-heading">本地模型</h2>
+                <div class="set-card">
+                  <div class="set-row">
+                    <div>
+                      <p class="set-row-title">启用本地模型</p>
+                      <p class="set-row-sub">在设备端生成小结，无需联网，音频不出设备。</p>
+                    </div>
+                    <label class="switch">
+                      <input type="checkbox" id="localToggle" />
+                      <span class="track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+                  <span class="set-status" id="localStatus">未启用</span>
+                </div>
+              </section>
+
+              <section class="set-section">
+                <h2 class="set-heading">隐私说明</h2>
+                <div class="set-card">
+                  <p class="privacy-text">录音与转写默认保存在设备本地。开启云服务后，仅在你主动生成小结时上传必要文本；音频文件不会离开设备。你可以随时关闭云服务，或改用本地模型完成小结。</p>
+                </div>
+              </section>
+
+              <p class="version-note">MeetNote · 演示原型</p>
+            </div>
+          </section>
+
+          <!-- ===================== END CONFIRM ===================== -->
+          <div class="scrim" id="endConfirm" role="dialog" aria-modal="true" aria-labelledby="endConfirmTitle" aria-describedby="endConfirmDesc" hidden>
+            <div class="confirm">
+              <h2 class="confirm-title" id="endConfirmTitle">结束录音？</h2>
+              <p class="confirm-desc" id="endConfirmDesc">结束后将保存到会议列表，可随时开始分析</p>
+              <div class="confirm-actions">
+                <button class="confirm-cancel" id="confirmCancel" type="button">继续录</button>
+                <button class="confirm-ok" id="confirmOk" type="button">结束并保存</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+        </div>
+        <!-- APP CONTENT END -->
+      </main>
+
+      <div class="status-bar" aria-hidden="true">
+        <span>9:41</span>
+        <span class="status-icons">
+          <svg viewBox="0 0 18 12"><path d="M1 10.5h2V8H1v2.5Zm4 0h2V5.5H5v5Zm4 0h2V3H9v7.5Zm4 0h2V.5h-2v10Z"/></svg>
+          <svg viewBox="0 0 18 12"><path d="M9 11.2 7.2 9.4a2.55 2.55 0 0 1 3.6 0L9 11.2Zm4.1-4.1-1.35 1.35a3.9 3.9 0 0 0-5.5 0L4.9 7.1a5.8 5.8 0 0 1 8.2 0Zm3-3-1.35 1.35a8.15 8.15 0 0 0-11.5 0L1.9 4.1a10.05 10.05 0 0 1 14.2 0Z"/></svg>
+          <svg class="battery" viewBox="0 0 27 12"><path fill-rule="evenodd" d="M2.5 1h19A2.5 2.5 0 0 1 24 3.5v5a2.5 2.5 0 0 1-2.5 2.5h-19A2.5 2.5 0 0 1 0 8.5v-5A2.5 2.5 0 0 1 2.5 1Zm0 1A1.5 1.5 0 0 0 1 3.5v5A1.5 1.5 0 0 0 2.5 10h19A1.5 1.5 0 0 0 23 8.5v-5A1.5 1.5 0 0 0 21.5 2h-19Zm.5 1h17.5A1.5 1.5 0 0 1 22 4.5v3A1.5 1.5 0 0 1 20.5 9H3V3Zm22 1.5a1.5 1.5 0 0 1 0 3v-3Z"/></svg>
+        </span>
+      </div>
+      <div class="dynamic-island" aria-hidden="true"></div>
+      <div class="home-indicator" aria-hidden="true"></div>
+    </section>
+  </div>
+
+  <script>
+    const MEETINGS = [
+      {
+        id: "m1",
+        date: "2026-12-16",
+        group: "today",
+        time: "09:30",
+        title: "产品周会 · 12月第3周",
+        people: 6,
+        names: ["林夏", "陈默", "王澜", "周远", "苏禾", "何川"],
+        duration: "42 分钟",
+        status: "done",
+        tags: ["发布范围", "招聘", "排期"],
+        summary: "12 月发布范围收敛到会议列表与录音两屏，设计稿本周五冻结，测试环境下周一可用。招聘新增两名前端候选人，面试安排在本周内完成，暂不扩编。",
+        timeline: [
+          { speaker: "林夏", at: "00:42", text: "这周先把会议列表的信息层级定下来，录音页的交互等冻结之后再补。" },
+          { speaker: "陈默", at: "03:18", text: "测试环境周一能用，我提前把演示数据准备好，避免现场再改。" },
+          { speaker: "王澜", at: "07:05", text: "两位候选人约在周四下午，都有 Web Audio 经验，面试官我这边来凑。" }
+        ]
+      },
+      {
+        id: "m2",
+        date: "2026-12-16",
+        group: "today",
+        time: "11:15",
+        title: "客户对齐 · 明远科技",
+        people: 4,
+        names: ["陈默", "周远", "赵青", "徐白"],
+        duration: "28 分钟",
+        status: "pending",
+        tags: [],
+        summary: "",
+        timeline: [
+          { speaker: "周远", at: "01:12", text: "权限这块要先确认，是企业统一登录，还是允许成员自行邀请。" },
+          { speaker: "陈默", at: "06:40", text: "先按邀请制做，企业登录放到下一阶段，接口先预留好。" }
+        ]
+      },
+      {
+        id: "m3",
+        date: "2026-12-16",
+        group: "today",
+        time: "14:00",
+        title: "设计评审 · 会议列表改版",
+        people: 5,
+        names: ["苏禾", "林夏", "何川", "王澜", "徐白"],
+        duration: "36 分钟",
+        status: "done",
+        tags: ["信息层级", "筛选", "空状态"],
+        summary: "列表改为按日期分组的分隔行，不再使用卡片；筛选保留全部、今天、本周、待总结四项。展开时用说话人时间线替代摘要卡片，搜索无结果与筛选无内容分别给对应文案。",
+        timeline: [
+          { speaker: "苏禾", at: "00:35", text: "一屏最多放下五条会议，再多就靠分组和筛选收住。" },
+          { speaker: "林夏", at: "04:02", text: "展开区域用时间线，不做卡片堆叠，和对话详情保持同一套语言。" },
+          { speaker: "何川", at: "09:47", text: "搜索要能搜到参会人，只搜标题的话找历史会议太慢。" }
+        ]
+      },
+      {
+        id: "m4",
+        date: "2026-12-16",
+        group: "today",
+        time: "15:05",
+        title: "增长复盘 · 每周数据",
+        people: 3,
+        names: ["林夏", "陈默", "苏禾"],
+        duration: "进行 12 分钟",
+        status: "live",
+        tags: [],
+        summary: "",
+        timeline: [
+          { speaker: "林夏", at: "00:20", text: "先看本周的新增会议数，再对齐留存和总结的完成率。" }
+        ]
+      },
+      {
+        id: "m5",
+        date: "2026-12-15",
+        group: "yesterday",
+        time: "16:40",
+        title: "招聘面试 · 前端工程师",
+        people: 2,
+        names: ["王澜", "赵青"],
+        duration: "51 分钟",
+        status: "pending",
+        tags: [],
+        summary: "",
+        timeline: [
+          { speaker: "王澜", at: "02:10", text: "先聊一下你做过的录音类项目，浏览器端的音频处理是怎么做的。" },
+          { speaker: "赵青", at: "12:36", text: "我们用 Web Audio 做过实时降噪，长会议切块上传，避免内存一直涨。" }
+        ]
+      },
+      {
+        id: "m6",
+        date: "2026-12-15",
+        group: "yesterday",
+        time: "10:05",
+        title: "技术方案 · 本地模型接入",
+        people: 3,
+        names: ["陈默", "何川", "徐白"],
+        duration: "63 分钟",
+        status: "done",
+        tags: ["本地模型", "API Key", "隐私"],
+        summary: "总结生成支持两条路径：用户自填云 API Key，或走本地模型。密钥只存本机，不上传服务端；本地模型不可用时降级为提示，不阻塞录音与转写。",
+        timeline: [
+          { speaker: "何川", at: "05:14", text: "密钥只存本机，界面上不要回显完整 Key，改成就绪状态。" },
+          { speaker: "陈默", at: "18:02", text: "本地模型超时就降级成提示，别卡在总结那一步。" },
+          { speaker: "徐白", at: "32:26", text: "隐私说明写清楚：音频默认留在设备上，除非用户主动开启云转写。" }
+        ]
+      },
+      {
+        id: "m7",
+        date: "2026-12-12",
+        group: "earlier",
+        time: "15:20",
+        title: "季度复盘 · Q4",
+        people: 8,
+        names: ["林夏", "周远", "陈默", "王澜", "苏禾", "何川", "赵青", "徐白"],
+        duration: "75 分钟",
+        status: "done",
+        tags: ["季度目标", "人力"],
+        summary: "Q4 完成录音、说话人时间线、总结三条主链路；下季度优先做移动端会议列表与离线转写，团队维持 8 人规模。",
+        timeline: [
+          { speaker: "林夏", at: "03:40", text: "移动端不是把网页缩小，会议列表要按单手操作重排。" },
+          { speaker: "周远", at: "26:15", text: "离线转写先做中文，英文等模型体积压下来再说。" }
+        ]
+      },
+      {
+        id: "m8",
+        date: "2026-12-11",
+        group: "earlier",
+        time: "09:10",
+        title: "每日站会",
+        people: 5,
+        names: ["陈默", "何川", "苏禾", "林夏", "王澜"],
+        duration: "12 分钟",
+        status: "pending",
+        tags: [],
+        summary: "",
+        timeline: [
+          { speaker: "陈默", at: "00:48", text: "今天把录音页的空态和异常提示补完。" },
+          { speaker: "苏禾", at: "02:30", text: "我在等列表的分组规则确认，确认后就出第二版。" }
+        ]
+      }
+    ];
+
+    const WEEK_START = "2026-12-14";
+    const GROUP_ORDER = ["today", "yesterday", "earlier"];
+    const GROUP_LABEL = { today: "今天", yesterday: "昨天", earlier: "更早" };
+    const GROUP_DATE = {
+      today: "12月16日 周三",
+      yesterday: "12月15日 周二",
+      earlier: "12月11日 — 12月12日"
+    };
+    const STATUS_TEXT = { done: "已总结", pending: "待总结", live: "进行中" };
+
+    const state = { query: "", filter: "all" };
+    let currentMeetingId = null;
+    let currentSegment = "transcript";
+    let detailReturnTarget = null;
+
+    const phoneScreen = document.querySelector(".phone-screen");
+    const listEl = document.getElementById("list");
+    const metaEl = document.getElementById("listMeta");
+    const searchEl = document.getElementById("searchInput");
+    const clearEl = document.getElementById("searchClear");
+    const toastEl = document.getElementById("toast");
+    const chips = Array.from(document.querySelectorAll(".chip"));
+
+    const listView = document.getElementById("listView");
+    const recView = document.getElementById("recView");
+    const detailView = document.getElementById("detailView");
+    const settingsView = document.getElementById("settingsView");
+
+    const detailTitleEl = document.getElementById("detailTitle");
+    const detailMetaEl = document.getElementById("detailMeta");
+    const transcriptPanel = document.getElementById("transcriptPanel");
+    const summaryPanel = document.getElementById("summaryPanel");
+    const segBtns = Array.from(document.querySelectorAll(".seg-btn"));
+
+    const settingsBtn = document.getElementById("settingsBtn");
+    const settingsBack = document.getElementById("settingsBack");
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const saveKeyBtn = document.getElementById("saveKeyBtn");
+    const keyStatus = document.getElementById("keyStatus");
+    const localToggle = document.getElementById("localToggle");
+    const localStatus = document.getElementById("localStatus");
+
+    function esc(value) {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function dateLabel(dateStr) {
+      const month = dateStr.slice(5, 7).replace(/^0/, "");
+      const day = dateStr.slice(8, 10).replace(/^0/, "");
+      return month + "月" + day + "日";
+    }
+
+    function matchesFilter(item) {
+      if (state.filter === "today") return item.group === "today";
+      if (state.filter === "week") return item.date >= WEEK_START;
+      if (state.filter === "pending") return item.status === "pending";
+      return true;
+    }
+
+    function matchesQuery(item) {
+      if (!state.query) return true;
+      const q = state.query.toLowerCase();
+      if (item.title.toLowerCase().includes(q)) return true;
+      return item.names.some(function (name) { return name.toLowerCase().includes(q); });
+    }
+
+    function visibleItems() {
+      return MEETINGS.filter(function (item) {
+        return matchesFilter(item) && matchesQuery(item);
+      });
+    }
+
+    function statusMarkup(item) {
+      return '<span class="status" data-status="' + item.status + '">' + STATUS_TEXT[item.status] + "</span>";
+    }
+
+    function avatarsMarkup(item) {
+      const shown = item.names.slice(0, 3);
+      let html = '<span class="avatars" aria-hidden="true">';
+      shown.forEach(function (name) {
+        html += '<span class="av">' + esc(name.slice(0, 1)) + "</span>";
+      });
+      if (item.people > shown.length) {
+        html += '<span class="av av-more">+' + (item.people - shown.length) + "</span>";
+      }
+      html += "</span>";
+      return html;
+    }
+
+    function chevRightMarkup() {
+      return (
+        '<svg class="od-icon chev icon-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<path d="M9 6l6 6-6 6" />' +
+        "</svg>"
+      );
+    }
+
+    function rowMarkup(item) {
+      const sub = item.group === "earlier"
+        ? '<span class="when-sub">' + esc(item.date.slice(5).replace("-", "/")) + "</span>"
+        : "";
+      return (
+        '<li class="meeting' + (item.status === "live" ? " is-live" : "") + '" data-id="' + item.id + '">' +
+          '<button class="meeting-head" type="button" data-id="' + item.id + '"' +
+            ' aria-label="' + esc(item.time + " " + item.title + "，" + item.people + " 人，" + item.duration + "，" + STATUS_TEXT[item.status]) + '">' +
+            '<span class="when">' +
+              '<span class="when-time">' + esc(item.time) + "</span>" +
+              sub +
+            "</span>" +
+            '<span class="m-main">' +
+              '<span class="m-title od-clamp-2">' + esc(item.title) + "</span>" +
+              '<span class="m-meta">' +
+                avatarsMarkup(item) +
+                '<span class="meta-text">' + esc(item.duration) + "</span>" +
+              "</span>" +
+            "</span>" +
+            '<span class="m-end">' +
+              statusMarkup(item) +
+              chevRightMarkup() +
+            "</span>" +
+          "</button>" +
+        "</li>"
+      );
+    }
+
+    function emptyMarkup() {
+      const clearLabel = state.query ? "清除搜索与筛选" : "查看全部会议";
+      return (
+        '<div class="empty">' +
+          '<span class="empty-ic">' +
+            '<svg class="od-icon icon-26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">' +
+              '<circle cx="11" cy="11" r="6.2" /><path d="M15.7 15.7 20 20" />' +
+            "</svg>" +
+          "</span>" +
+          '<p class="empty-title">没有符合条件的会议</p>' +
+          '<p class="empty-desc">' + (state.query
+            ? "没有找到与「" + esc(state.query) + "」相关的会议。换个会议标题或参会人名字试试。"
+            : "当前筛选下还没有会议。切回全部可以查看所有记录。") + "</p>" +
+          '<button class="empty-btn" type="button" data-action="reset">' + clearLabel + "</button>" +
+        "</div>"
+      );
+    }
+
+    function updateMeta(items) {
+      const pending = items.filter(function (item) { return item.status === "pending"; }).length;
+      metaEl.textContent = "共 " + items.length + " 场 · " + pending + " 场待总结";
+    }
+
+    function render() {
+      const items = visibleItems();
+      listEl.innerHTML = "";
+
+      if (!items.length) {
+        listEl.innerHTML = emptyMarkup();
+      } else {
+        GROUP_ORDER.forEach(function (key) {
+          const groupItems = items.filter(function (item) { return item.group === key; });
+          if (!groupItems.length) return;
+
+          const section = document.createElement("section");
+          section.className = "group";
+          const heading = document.createElement("h2");
+          heading.className = "group-head";
+          heading.innerHTML =
+            '<span class="group-title">' + GROUP_LABEL[key] + "</span>" +
+            '<span class="group-date">' + GROUP_DATE[key] + "</span>" +
+            '<span class="group-count">' + groupItems.length + " 场</span>";
+          const ul = document.createElement("ul");
+          ul.className = "rows";
+          ul.setAttribute("role", "list");
+          ul.innerHTML = groupItems.map(rowMarkup).join("");
+          section.appendChild(heading);
+          section.appendChild(ul);
+          listEl.appendChild(section);
+        });
+      }
+
+      updateMeta(items);
+      syncClear();
+    }
+
+    function syncClear() {
+      clearEl.hidden = !state.query;
+    }
+
+    function resetAll() {
+      state.query = "";
+      state.filter = "all";
+      searchEl.value = "";
+      chips.forEach(function (chip) {
+        const active = chip.dataset.filter === "all";
+        chip.classList.toggle("is-active", active);
+        chip.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      render();
+      searchEl.focus();
+    }
+
+    /* ---------- navigation ---------- */
+    function setDark(dark) {
+      phoneScreen.classList.toggle("is-dark", dark);
+    }
+
+    function showView(name) {
+      listView.hidden = name !== "list";
+      recView.hidden = name !== "rec";
+      detailView.hidden = name !== "detail";
+      settingsView.hidden = name !== "settings";
+    }
+
+    function openDetail(id, returnTarget) {
+      const item = MEETINGS.find(function (m) { return m.id === id; });
+      if (!item) return;
+      currentMeetingId = id;
+      detailReturnTarget = returnTarget || null;
+      renderDetail(item);
+      setSegment("transcript");
+      showView("detail");
+      setDark(false);
+      const scroll = detailView.querySelector(".detail-scroll");
+      if (scroll) scroll.scrollTop = 0;
+      requestAnimationFrame(function () { detailBack.focus(); });
+    }
+
+    function closeDetail() {
+      showView("list");
+      requestAnimationFrame(function () {
+        (detailReturnTarget || recordBtn).focus();
+      });
+    }
+
+    function openSettings() {
+      showView("settings");
+      setDark(false);
+      const scroll = settingsView.querySelector(".settings-scroll");
+      if (scroll) scroll.scrollTop = 0;
+      requestAnimationFrame(function () { settingsBack.focus(); });
+    }
+
+    function closeSettings() {
+      showView("list");
+      requestAnimationFrame(function () { settingsBtn.focus(); });
+    }
+
+    /* ---------- detail rendering ---------- */
+    function timelineMarkup(item) {
+      return item.timeline.map(function (turn) {
+        return (
+          '<li class="tl-item">' +
+            '<div class="tl-head">' +
+              '<span class="tl-speaker">' + esc(turn.speaker) + "</span>" +
+              '<span class="tl-time">' + esc(turn.at) + "</span>" +
+            "</div>" +
+            '<p class="tl-text">' + esc(turn.text) + "</p>" +
+          "</li>"
+        );
+      }).join("");
+    }
+
+    function summaryMarkup(item) {
+      if (item.status === "done") {
+        const tags = item.tags.length
+          ? '<div class="tags">' + item.tags.map(function (tag) {
+              return '<span class="tag">' + esc(tag) + "</span>";
+            }).join("") + "</div>"
+          : "";
+        return (
+          '<div class="summary-block">' +
+            '<p class="summary-block-label">AI 小结</p>' +
+            '<p class="summary-text">' + esc(item.summary) + "</p>" +
+            tags +
+          "</div>"
+        );
+      }
+      if (item.status === "live") {
+        return (
+          '<div class="summary-empty">' +
+            '<span class="gen-ic">' +
+              '<svg class="od-icon icon-20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<rect x="9" y="3" width="6" height="10.5" rx="3" />' +
+                '<path d="M5.6 11.2a6.4 6.4 0 0 0 12.8 0" />' +
+                '<path d="M12 17.6V21" />' +
+              "</svg>" +
+            "</span>" +
+            '<p class="summary-empty-title">会议进行中</p>' +
+            '<p class="summary-empty-desc">正在录音。结束后自动生成小结，可选用云端 Key 或本地模型。</p>' +
+          "</div>"
+        );
+      }
+      return (
+        '<div class="summary-empty">' +
+          '<span class="gen-ic">' +
+            '<svg class="od-icon icon-20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+              '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />' +
+              '<path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z" />' +
+            "</svg>" +
+          "</span>" +
+          '<p class="summary-empty-title">尚未生成小结</p>' +
+          '<p class="summary-empty-desc">录音与说话人时间线已保存在本机。使用云端 Key 或本地模型，一键生成结构化小结。</p>' +
+          '<button class="gen-btn" id="genBtn" type="button">' +
+            '<svg class="od-icon icon-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+              '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />' +
+            "</svg>" +
+            "<span>生成小结</span>" +
+          "</button>" +
+        "</div>"
+      );
+    }
+
+    function renderDetail(item) {
+      detailTitleEl.textContent = item.title;
+      detailMetaEl.textContent =
+        dateLabel(item.date) + " · " + item.time + " · " + item.duration + " · " + item.people + " 人";
+
+      transcriptPanel.innerHTML = item.timeline.length
+        ? '<ol class="tl">' + timelineMarkup(item) + "</ol>"
+        : '<div class="summary-empty"><p class="summary-empty-desc">暂无转写内容。</p></div>';
+
+      summaryPanel.innerHTML = summaryMarkup(item);
+
+      setSegment(currentSegment);
+    }
+
+    function setSegment(seg) {
+      currentSegment = seg;
+      segBtns.forEach(function (btn) {
+        const active = btn.dataset.seg === seg;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      transcriptPanel.hidden = seg !== "transcript";
+      summaryPanel.hidden = seg !== "summary";
+    }
+
+    function buildSummary(item) {
+      return "本次会议围绕「" + item.title + "」展开，共 " + item.people + " 位发言人参与。已提炼出关键结论与后续待办，可返回转写页的时间线定位到对应原文。";
+    }
+
+    function generateSummary() {
+      const item = MEETINGS.find(function (m) { return m.id === currentMeetingId; });
+      if (!item) return;
+      const btn = summaryPanel.querySelector("#genBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.querySelector("span").textContent = "生成中…";
+      }
+      setTimeout(function () {
+        item.status = "done";
+        item.summary = buildSummary(item);
+        item.tags = ["要点", "待办"];
+        renderDetail(item);
+        render();
+        showToast("小结已生成");
+      }, 1200);
+    }
+
+    /* ---------- settings ---------- */
+    let savedKey = "";
+
+    function saveKey() {
+      const value = apiKeyInput.value.trim();
+      if (!value) {
+        showToast("请先粘贴 API Key");
+        return;
+      }
+      savedKey = value;
+      const tail = value.slice(-4);
+      keyStatus.textContent = "已就绪 · " + "•".repeat(4) + tail;
+      keyStatus.classList.add("is-ready");
+      apiKeyInput.value = "";
+      showToast("密钥已保存在本机");
+    }
+
+    function updateLocalStatus() {
+      const on = localToggle.checked;
+      localStatus.textContent = on ? "已启用 · 本地模型就绪" : "未启用";
+      localStatus.classList.toggle("is-ready", on);
+    }
+
+    /* ---------- toast ---------- */
+    let toastTimer = null;
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.hidden = false;
+      requestAnimationFrame(function () { toastEl.classList.add("is-shown"); });
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () {
+        toastEl.classList.remove("is-shown");
+        setTimeout(function () { toastEl.hidden = true; }, 200);
+      }, 2600);
+    }
+
+    /* ---------- recording ---------- */
+    const recClock = document.getElementById("recClock");
+    const recStateText = document.getElementById("recStateText");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const endBtn = document.getElementById("endBtn");
+    const recordBtn = document.getElementById("recordBtn");
+    const recClose = document.getElementById("recClose");
+    const scroller = document.getElementById("scroller");
+    const endConfirm = document.getElementById("endConfirm");
+    const confirmCancel = document.getElementById("confirmCancel");
+    const confirmOk = document.getElementById("confirmOk");
+
+    const REC_START_SECONDS = 12 * 60 + 36;
+    let recSeconds = REC_START_SECONDS;
+    let recInterval = null;
+    let recRunning = false;
+
+    function formatClock(total) {
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      return [h, m, s].map(function (part) {
+        return String(part).padStart(2, "0");
+      }).join(":");
+    }
+
+    function paintClock() {
+      recClock.textContent = formatClock(recSeconds);
+    }
+
+    function startTimer() {
+      clearInterval(recInterval);
+      recRunning = true;
+      recInterval = setInterval(function () {
+        recSeconds += 1;
+        paintClock();
+      }, 1000);
+      recView.classList.remove("is-paused");
+      recStateText.textContent = "录音中";
+      pauseBtn.textContent = "暂停";
+    }
+
+    function stopTimer() {
+      clearInterval(recInterval);
+      recInterval = null;
+      recRunning = false;
+    }
+
+    function openRecording() {
+      recSeconds = REC_START_SECONDS;
+      paintClock();
+      endConfirm.hidden = true;
+      showView("rec");
+      setDark(true);
+      startTimer();
+      requestAnimationFrame(function () { pauseBtn.focus(); });
+    }
+
+    function backToList(focusTarget) {
+      stopTimer();
+      showView("list");
+      setDark(false);
+      requestAnimationFrame(function () {
+        (focusTarget || recordBtn).focus();
+      });
+    }
+
+    function discardRecording() {
+      stopTimer();
+      endConfirm.hidden = true;
+      showView("list");
+      setDark(false);
+      requestAnimationFrame(function () { recordBtn.focus(); });
+      showToast("已退出录音");
+    }
+
+    function openConfirm() {
+      endConfirm.hidden = false;
+      requestAnimationFrame(function () { confirmCancel.focus(); });
+    }
+
+    function closeConfirm() {
+      endConfirm.hidden = true;
+    }
+
+    function saveRecording() {
+      stopTimer();
+      const now = new Date();
+      const clock =
+        String(now.getHours()).padStart(2, "0") + ":" +
+        String(now.getMinutes()).padStart(2, "0");
+      const minutes = Math.max(1, Math.round(recSeconds / 60));
+      const item = {
+        id: "new-" + now.getTime(),
+        date: "2026-12-16",
+        group: "today",
+        time: clock,
+        title: "未命名会议",
+        people: 1,
+        names: ["我"],
+        duration: minutes + " 分钟",
+        status: "pending",
+        tags: [],
+        summary: "",
+        timeline: []
+      };
+      MEETINGS.unshift(item);
+      render();
+      scroller.scrollTop = 0;
+      closeConfirm();
+      const target = listEl.querySelector('.meeting-head[data-id="' + item.id + '"]');
+      backToList(target || recordBtn);
+      showToast("已保存到会议列表");
+    }
+
+    /* ---------- events: list ---------- */
+    searchEl.addEventListener("input", function () {
+      state.query = searchEl.value.trim();
+      render();
+    });
+
+    clearEl.addEventListener("click", function () {
+      searchEl.value = "";
+      state.query = "";
+      render();
+      searchEl.focus();
+    });
+
+    chips.forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        state.filter = chip.dataset.filter;
+        chips.forEach(function (other) {
+          const active = other === chip;
+          other.classList.toggle("is-active", active);
+          other.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        render();
+      });
+    });
+
+    listEl.addEventListener("click", function (event) {
+      const head = event.target.closest(".meeting-head");
+      if (head) {
+        openDetail(head.dataset.id, head);
+        return;
+      }
+      const reset = event.target.closest('[data-action="reset"]');
+      if (reset) resetAll();
+    });
+
+    /* ---------- events: navigation ---------- */
+    recordBtn.addEventListener("click", openRecording);
+    recClose.addEventListener("click", discardRecording);
+    settingsBtn.addEventListener("click", openSettings);
+    settingsBack.addEventListener("click", closeSettings);
+    detailBack.addEventListener("click", closeDetail);
+
+    segBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        setSegment(btn.dataset.seg);
+      });
+    });
+
+    summaryPanel.addEventListener("click", function (event) {
+      if (event.target.closest("#genBtn")) generateSummary();
+    });
+
+    /* ---------- events: recording ---------- */
+    pauseBtn.addEventListener("click", function () {
+      if (recRunning) {
+        stopTimer();
+        recView.classList.add("is-paused");
+        recStateText.textContent = "已暂停";
+        pauseBtn.textContent = "继续";
+      } else {
+        startTimer();
+      }
+    });
+
+    endBtn.addEventListener("click", openConfirm);
+
+    confirmCancel.addEventListener("click", function () {
+      closeConfirm();
+      endBtn.focus();
+    });
+
+    confirmOk.addEventListener("click", saveRecording);
+
+    endConfirm.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeConfirm();
+        endBtn.focus();
+        return;
+      }
+      if (event.key === "Tab") {
+        event.preventDefault();
+        const target = document.activeElement === confirmCancel ? confirmOk : confirmCancel;
+        target.focus();
+      }
+    });
+
+    /* ---------- events: settings ---------- */
+    saveKeyBtn.addEventListener("click", saveKey);
+    localToggle.addEventListener("change", updateLocalStatus);
+
+    /* ---------- waveform bars ---------- */
+    const waveEl = document.getElementById("wave");
+    for (let i = 0; i < 24; i++) {
+      const bar = document.createElement("span");
+      bar.style.animationDelay = (i * 55) + "ms";
+      bar.style.animationDuration = (720 + (i % 5) * 85) + "ms";
+      waveEl.appendChild(bar);
+    }
+
+    render();
+  </script>
+</body>
+</html>
