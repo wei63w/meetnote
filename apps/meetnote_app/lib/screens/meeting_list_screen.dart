@@ -1,0 +1,234 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import '../data/meeting_repository.dart';
+import '../models/meeting.dart';
+import '../theme/meetnote_colors.dart';
+import '../widgets/meeting_tile.dart';
+import 'meeting_detail_screen.dart';
+import 'recording_screen.dart';
+
+class MeetingListScreen extends StatefulWidget {
+  const MeetingListScreen({super.key, required this.repository});
+
+  final MeetingRepository repository;
+
+  @override
+  State<MeetingListScreen> createState() => _MeetingListScreenState();
+}
+
+class _MeetingListScreenState extends State<MeetingListScreen> {
+  final _searchController = TextEditingController();
+  List<Meeting> _meetings = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+    _searchController.addListener(_reload);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final items = await widget.repository.listMeetings(
+      query: _searchController.text,
+    );
+    if (!mounted) return;
+    setState(() {
+      _meetings = items;
+      _loading = false;
+    });
+  }
+
+  Future<void> _openRecording() async {
+    final created = await Navigator.of(context).push<Meeting>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => RecordingScreen(repository: widget.repository),
+      ),
+    );
+    if (created != null) {
+      await _reload();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已保存到会议列表')),
+      );
+    }
+  }
+
+  Future<void> _openDetail(Meeting meeting) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MeetingDetailScreen(
+          repository: widget.repository,
+          meetingId: meeting.id,
+        ),
+      ),
+    );
+    await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '会议',
+                      style: GoogleFonts.outfit(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.4,
+                        color: MeetNoteColors.ink,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '设置（即将支持）',
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('设置页将在后续里程碑加入')),
+                      );
+                    },
+                    icon: const Icon(Icons.settings_outlined),
+                    color: MeetNoteColors.ink2,
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: TextField(
+                controller: _searchController,
+                decoration: const InputDecoration(
+                  hintText: '搜索会议标题',
+                  prefixIcon: Icon(Icons.search, color: MeetNoteColors.ink3),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _meetings.isEmpty
+                      ? _EmptyState(onRecord: _openRecording)
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                          itemCount: _meetings.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final meeting = _meetings[index];
+                            return MeetingTile(
+                              meeting: meeting,
+                              onTap: () => _openDetail(meeting),
+                            );
+                          },
+                        ),
+            ),
+            if (_meetings.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: MeetNoteColors.line)),
+                  color: MeetNoteColors.bg,
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: _openRecording,
+                          child: const Text('开始录音'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        '音频默认保存在本机',
+                        style: TextStyle(
+                          color: MeetNoteColors.ink3,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.onRecord});
+
+  final VoidCallback onRecord;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: MeetNoteColors.accentSoft,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Icon(
+              Icons.mic_none_rounded,
+              size: 34,
+              color: MeetNoteColors.accent,
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            '还没有会议',
+            style: GoogleFonts.outfit(
+              fontSize: 22,
+              fontWeight: FontWeight.w600,
+              color: MeetNoteColors.ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            '录一场会，自动整理对话并生成纪要',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: MeetNoteColors.ink3,
+              fontSize: 14,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: onRecord,
+              child: const Text('开始录音'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
