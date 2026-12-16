@@ -1,8 +1,9 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/meeting_repository.dart';
 import '../models/meeting.dart';
+import '../services/import_audio_service.dart';
 import '../services/settings_store.dart';
 import '../theme/meetnote_colors.dart';
 import '../widgets/meeting_tile.dart';
@@ -28,6 +29,11 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
   final _searchController = TextEditingController();
   List<Meeting> _meetings = const [];
   bool _loading = true;
+  bool _importing = false;
+
+  late final ImportAudioService _importService = ImportAudioService(
+    repository: widget.repository,
+  );
 
   @override
   void initState() {
@@ -69,6 +75,34 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
     }
   }
 
+  Future<void> _importAudio() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      final meeting = await _importService.importFromPicker();
+      if (!mounted) return;
+      if (meeting == null) return;
+      await _reload();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已导入音频，可开始分析')),
+      );
+      await _openDetail(meeting);
+    } on ImportAudioException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('导入失败，请重试')),
+      );
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
   Future<void> _openDetail(Meeting meeting) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -105,6 +139,18 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
                     ),
                   ),
                   IconButton(
+                    tooltip: '导入音频',
+                    onPressed: _importing ? null : _importAudio,
+                    icon: _importing
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.file_upload_outlined),
+                    color: MeetNoteColors.ink2,
+                  ),
+                  IconButton(
                     tooltip: '设置',
                     onPressed: () async {
                       await Navigator.of(context).push(
@@ -136,7 +182,11 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : _meetings.isEmpty
-                      ? _EmptyState(onRecord: _openRecording)
+                      ? _EmptyState(
+                          onRecord: _openRecording,
+                          onImport: _importAudio,
+                          importing: _importing,
+                        )
                       : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                           itemCount: _meetings.length,
@@ -169,8 +219,16 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          onPressed: _importing ? null : _importAudio,
+                          child: Text(_importing ? '导入中…' : '导入音频'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       const Text(
-                        '音频默认保存在本机',
+                        '音频默认保存在本机 · 支持 m4a / wav / mp3',
                         style: TextStyle(
                           color: MeetNoteColors.ink3,
                           fontSize: 11.5,
@@ -188,9 +246,15 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.onRecord});
+  const _EmptyState({
+    required this.onRecord,
+    required this.onImport,
+    required this.importing,
+  });
 
   final VoidCallback onRecord;
+  final VoidCallback onImport;
+  final bool importing;
 
   @override
   Widget build(BuildContext context) {
@@ -223,7 +287,7 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            '录一场会，自动整理对话并生成纪要',
+            '录一场会，或导入已有音频，整理对话并生成纪要',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: MeetNoteColors.ink3,
@@ -237,6 +301,14 @@ class _EmptyState extends StatelessWidget {
             child: FilledButton(
               onPressed: onRecord,
               child: const Text('开始录音'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: importing ? null : onImport,
+              child: Text(importing ? '导入中…' : '导入音频'),
             ),
           ),
         ],

@@ -32,6 +32,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _localModelController = TextEditingController();
 
   LlmMode _llmMode = LlmMode.cloud;
+  String _transcriptionLanguage = 'zh';
   bool _loading = true;
   bool _savingAnalysis = false;
   bool _savingLlm = false;
@@ -75,6 +76,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _analysisUrlController.text = settings.analysis.baseUrl;
       _analysisTokenController.text = settings.analysis.accessToken;
       _llmMode = settings.llmMode;
+      _transcriptionLanguage = settings.transcriptionLanguage;
       _cloudUrlController.text = settings.cloud.baseUrl;
       _cloudKeyController.text = settings.cloud.apiKey;
       _cloudModelController.text = settings.cloud.model;
@@ -290,6 +292,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 if (_analysisTestMessage != null)
                   _statusText(_analysisTestMessage!, ok: _analysisTestOk),
+                const SizedBox(height: 20),
+                const Text(
+                  '转写语言',
+                  style: TextStyle(
+                    color: MeetNoteColors.ink2,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _transcriptionLanguage,
+                  decoration: const InputDecoration(
+                    labelText: '开始分析时传给后端',
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'zh', child: Text('中文（推荐）')),
+                    DropdownMenuItem(value: 'en', child: Text('English')),
+                    DropdownMenuItem(value: 'auto', child: Text('自动检测')),
+                  ],
+                  onChanged: (value) async {
+                    if (value == null) return;
+                    setState(() => _transcriptionLanguage = value);
+                    await widget.settingsStore.saveTranscriptionLanguage(value);
+                  },
+                ),
                 const SizedBox(height: 28),
                 Container(key: _llmSectionKey, child: _sectionTitle('总结模型')),
                 const SizedBox(height: 8),
@@ -413,10 +441,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 if (_llmTestMessage != null)
                   _statusText(_llmTestMessage!, ok: _llmTestOk),
                 const SizedBox(height: 28),
-                _sectionTitle('隐私说明'),
+                _sectionTitle('隐私与限制'),
                 const SizedBox(height: 8),
                 const Text(
                   '音频与转写默认保存在本机。分析时音频发往你配置的自托管后端；生成总结时文本发往你选择的云 API 或本地 LLM。本应用不提供官方云托管，开发者不中转你的数据。',
+                  style: TextStyle(
+                    color: MeetNoteColors.ink3,
+                    height: 1.5,
+                    fontSize: 13.5,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  '录音说明：已申请后台音频能力，熄屏或切到其他 App 时通常可短时续录，但受系统限制，长时间后台不保证完整。重要会议请尽量保持 App 在前台。',
                   style: TextStyle(
                     color: MeetNoteColors.ink3,
                     height: 1.5,

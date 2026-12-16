@@ -33,8 +33,24 @@ services:
       MEETNOTE_ASR_ENGINE: mock
       MEETNOTE_DEVICE: cpu
       MEETNOTE_MODEL_DIR: /data/models
-      # To use FunASR: rebuild image with requirements-funasr.txt installed, then:
-      # MEETNOTE_ASR_ENGINE: funasr
-      # MEETNOTE_DEVICE: cuda   # or cpu / mps
       # Optional: pin token instead of auto-generating into /data/access_token
       # MEETNOTE_ACCESS_TOKEN: change-me
+
+  # Optional FunASR service (large image). Uncomment to use instead of meetnote:
+  # meetnote-funasr:
+  #   build:
+  #     context: ../backend
+  #     dockerfile: ../deploy/Dockerfile.funasr
+  #   ports:
+  #     - "8000:8000"
+  #   volumes:
+  #     - ../backend/data:/data
+  #   environment:
+  #     MEETNOTE_ASR_ENGINE: funasr
+  #     MEETNOTE_DEVICE: cpu
+  #     MEETNOTE_MODEL_DIR: /data/models
+  #     MEETNOTE_DATA_DIR: /data
+  #     MEETNOTE_UPLOAD_DIR: /data/uploads
+  #     MEETNOTE_TOKEN_FILE: /data/access_token
+  #     MEETNOTE_ACCESS_TOKEN: dev-token
+

@@ -68,6 +68,14 @@ MEETNOTE_DEVICE=cpu \
 - `/v1/health` 中 `asr_engine=funasr` 且 `model_ready=true` 后再在 App 里点「开始分析」  
 - Apple Silicon 可试 `MEETNOTE_DEVICE=mps`；有 NVIDIA GPU 用 `cuda`  
 
+**可选 Docker（FunASR 大镜像）：**
+
+```bash
+docker build -f deploy/Dockerfile.funasr -t meetnote/backend-funasr:latest backend
+docker run --rm -p 8000:8000 -v "$PWD/backend/data:/data" \
+  -e MEETNOTE_ACCESS_TOKEN=dev-token meetnote/backend-funasr:latest
+```
+
 更细的后端说明见 [backend/README.md](../backend/README.md)。
 
 ---

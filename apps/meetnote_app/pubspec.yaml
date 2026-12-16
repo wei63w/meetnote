@@ -45,6 +45,7 @@ dependencies:
   material_ui: ^1.14.0
   http: ^1.6.0
   shared_preferences: ^2.5.4
+  file_picker: ^13.6.3
 
 dev_dependencies:
   flutter_test:

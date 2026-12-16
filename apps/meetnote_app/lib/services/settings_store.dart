@@ -29,12 +29,15 @@ class AppSettings {
     required this.llmMode,
     required this.cloud,
     required this.local,
+    this.transcriptionLanguage = 'zh',
   });
 
   final AnalysisSettings analysis;
   final LlmMode llmMode;
   final LlmProviderConfig cloud;
   final LlmProviderConfig local;
+  /// ISO-ish code passed to Job API: zh | en | auto
+  final String transcriptionLanguage;
 
   LlmProviderConfig get activeLlm =>
       llmMode == LlmMode.cloud ? cloud : local;
@@ -59,10 +62,12 @@ class SettingsStore {
   static const _localBaseUrlKey = 'llm_local_base_url';
   static const _localModelKey = 'llm_local_model';
   static const _localApiKeyKey = 'llm_local_api_key';
+  static const _transcriptionLanguageKey = 'transcription_language';
 
   static const defaultAnalysisBaseUrl = 'http://127.0.0.1:8000';
   static const defaultCloudBaseUrl = 'https://api.openai.com/v1';
   static const defaultLocalBaseUrl = 'http://127.0.0.1:11434/v1';
+  static const defaultTranscriptionLanguage = 'zh';
 
   SharedPreferences? _prefs;
   final FlutterSecureStorage _secure;
@@ -96,11 +101,14 @@ class SettingsStore {
       model: prefs.getString(_localModelKey) ?? '',
       apiKey: await _secure.read(key: _localApiKeyKey) ?? '',
     );
+    final language = prefs.getString(_transcriptionLanguageKey) ??
+        defaultTranscriptionLanguage;
     return AppSettings(
       analysis: analysis,
       llmMode: mode,
       cloud: cloud,
       local: local,
+      transcriptionLanguage: language,
     );
   }
 
@@ -133,5 +141,10 @@ class SettingsStore {
     await prefs.setString(_localModelKey, local.model.trim());
     await _secure.write(key: _cloudApiKeyKey, value: cloud.apiKey.trim());
     await _secure.write(key: _localApiKeyKey, value: local.apiKey.trim());
+  }
+
+  Future<void> saveTranscriptionLanguage(String language) async {
+    final prefs = await _preferences();
+    await prefs.setString(_transcriptionLanguageKey, language.trim());
   }
 }

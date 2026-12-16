@@ -61,7 +61,8 @@ class AnalysisService {
     void Function(AnalysisProgress progress)? onProgress,
     Duration pollInterval = const Duration(seconds: 1),
   }) async {
-    final settings = await settingsStore.load();
+    final appSettings = await settingsStore.loadAll();
+    final settings = appSettings.analysis;
     if (!settings.isConfigured) {
       throw AnalysisException('请先在设置中填写分析服务地址与访问令牌');
     }
@@ -82,6 +83,7 @@ class AnalysisService {
       jobId = await client.createJob(
         audioFile: File(meeting.audioPath),
         meetingId: meeting.id,
+        language: appSettings.transcriptionLanguage,
       );
       onProgress?.call(
         AnalysisProgress(stage: AnalysisStage.uploading, jobId: jobId),
