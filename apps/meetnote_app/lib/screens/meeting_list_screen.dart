@@ -1,14 +1,15 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/meeting_repository.dart';
+import '../data/meeting_store.dart';
 import '../models/meeting.dart';
 import '../services/import_audio_service.dart';
 import '../services/settings_store.dart';
 import '../theme/meetnote_colors.dart';
 import '../widgets/meeting_tile.dart';
 import 'meeting_detail_screen.dart';
-import 'recording_screen.dart';
+import 'recording_entry.dart';
 import 'settings_screen.dart';
 
 class MeetingListScreen extends StatefulWidget {
@@ -18,7 +19,7 @@ class MeetingListScreen extends StatefulWidget {
     required this.settingsStore,
   });
 
-  final MeetingRepository repository;
+  final MeetingStore repository;
   final SettingsStore settingsStore;
 
   @override
@@ -60,11 +61,9 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
   }
 
   Future<void> _openRecording() async {
-    final created = await Navigator.of(context).push<Meeting>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => RecordingScreen(repository: widget.repository),
-      ),
+    final created = await openRecordingScreen(
+      context,
+      repository: widget.repository,
     );
     if (created != null) {
       await _reload();
@@ -185,9 +184,10 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
                   ? const Center(child: CircularProgressIndicator())
                   : _meetings.isEmpty
                       ? _EmptyState(
-                          onRecord: _openRecording,
+                          onRecord: kIsWeb ? null : _openRecording,
                           onImport: _importAudio,
                           importing: _importing,
+                          isWeb: kIsWeb || widget.repository.isRemote,
                         )
                       : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
@@ -213,25 +213,34 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
                   top: false,
                   child: Column(
                     children: [
+                      if (!kIsWeb) ...[
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: _openRecording,
+                            child: const Text('开始录音'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       SizedBox(
                         width: double.infinity,
-                        child: FilledButton(
-                          onPressed: _openRecording,
-                          child: const Text('开始录音'),
-                        ),
+                        child: kIsWeb
+                            ? FilledButton(
+                                onPressed: _importing ? null : _importAudio,
+                                child: Text(_importing ? '导入中…' : '上传音频'),
+                              )
+                            : OutlinedButton(
+                                onPressed: _importing ? null : _importAudio,
+                                child: Text(_importing ? '导入中…' : '导入音频'),
+                              ),
                       ),
                       const SizedBox(height: 8),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton(
-                          onPressed: _importing ? null : _importAudio,
-                          child: Text(_importing ? '导入中…' : '导入音频'),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        '音频默认保存在本机 · 支持 m4a / wav / mp3',
-                        style: TextStyle(
+                      Text(
+                        kIsWeb || widget.repository.isRemote
+                            ? '会议数据保存在你的自托管后端 · 支持 m4a / wav / mp3'
+                            : '音频默认保存在本机 · 支持 m4a / wav / mp3',
+                        style: const TextStyle(
                           color: MeetNoteColors.ink3,
                           fontSize: 11.5,
                         ),
@@ -252,11 +261,13 @@ class _EmptyState extends StatelessWidget {
     required this.onRecord,
     required this.onImport,
     required this.importing,
+    this.isWeb = false,
   });
 
-  final VoidCallback onRecord;
+  final VoidCallback? onRecord;
   final VoidCallback onImport;
   final bool importing;
+  final bool isWeb;
 
   @override
   Widget build(BuildContext context) {
@@ -272,8 +283,8 @@ class _EmptyState extends StatelessWidget {
               color: MeetNoteColors.accentSoft,
               borderRadius: BorderRadius.circular(20),
             ),
-            child: const Icon(
-              Icons.mic_none_rounded,
+            child: Icon(
+              isWeb ? Icons.upload_file_rounded : Icons.mic_none_rounded,
               size: 34,
               color: MeetNoteColors.accent,
             ),
@@ -288,30 +299,39 @@ class _EmptyState extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            '录一场会，或导入已有音频，整理对话并生成纪要',
+          Text(
+            isWeb
+                ? '上传一段录音，在网页端整理对话并生成纪要'
+                : '录一场会，或导入已有音频，整理对话并生成纪要',
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               color: MeetNoteColors.ink3,
               fontSize: 14,
               height: 1.5,
             ),
           ),
           const SizedBox(height: 24),
+          if (onRecord != null) ...[
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: onRecord,
+                child: const Text('开始录音'),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
-              onPressed: onRecord,
-              child: const Text('开始录音'),
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
-              onPressed: importing ? null : onImport,
-              child: Text(importing ? '导入中…' : '导入音频'),
-            ),
+            child: onRecord == null
+                ? FilledButton(
+                    onPressed: importing ? null : onImport,
+                    child: Text(importing ? '导入中…' : '上传音频'),
+                  )
+                : OutlinedButton(
+                    onPressed: importing ? null : onImport,
+                    child: Text(importing ? '导入中…' : '导入音频'),
+                  ),
           ),
         ],
       ),

@@ -184,7 +184,36 @@ ollama pull qwen2.5:7b
 
 ---
 
-## 5. 推荐终端布局
+## 5. Flutter Web（可选）
+
+网页端不走本地 SQLite，直接读写自托管后端的会议 API；总结经 `/v1/llm/*` 转发。
+
+```bash
+# 构建静态资源
+cd apps/meetnote_app
+flutter build web --release
+
+# 后端默认会挂载 ../apps/meetnote_app/build/web 到 /
+cd ../../backend
+source .venv/bin/activate
+MEETNOTE_ACCESS_TOKEN=dev-token \
+  uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+浏览器打开 http://127.0.0.1:8000/ ，在设置中填写同一后端地址与 Token，即可上传音频、分析与生成总结。
+
+开发热重载也可用：
+
+```bash
+cd apps/meetnote_app
+flutter run -d chrome --web-browser-flag "--disable-web-security"
+```
+
+（本地联调时 Chrome 需能访问 `http://127.0.0.1:8000`；正式部署由后端同域提供静态页，无 CORS 问题。）
+
+---
+
+## 6. 推荐终端布局
 
 开两个终端窗口：
 

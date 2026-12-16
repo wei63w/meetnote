@@ -1,15 +1,15 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/meeting_repository.dart';
+import '../data/meeting_store.dart';
 import '../models/meeting.dart';
 import '../models/summary.dart';
 import '../models/transcript.dart';
+import '../platform/local_fs.dart';
 import '../services/analysis_client.dart';
 import '../services/analysis_service.dart';
 import '../services/llm_client.dart';
@@ -28,7 +28,7 @@ class MeetingDetailScreen extends StatefulWidget {
     required this.meetingId,
   });
 
-  final MeetingRepository repository;
+  final MeetingStore repository;
   final SettingsStore settingsStore;
   final String meetingId;
 
@@ -117,17 +117,26 @@ class _MeetingDetailScreenState extends State<MeetingDetailScreen> {
     });
   }
 
+  bool get _usesRemoteAudio =>
+      widget.repository.isRemote ||
+      (_meeting?.audioPath.startsWith('remote://') ?? false);
+
   Future<void> _ensureAudioSource() async {
     final meeting = _meeting;
     if (meeting == null) return;
-    final file = File(meeting.audioPath);
-    if (!await file.exists()) {
+    final state = _player.state;
+    if (state != PlayerState.stopped && state != PlayerState.completed) {
+      return;
+    }
+    if (_usesRemoteAudio) {
+      final bytes = await widget.repository.readAudioBytes(meeting);
+      await _player.setSource(BytesSource(Uint8List.fromList(bytes)));
+      return;
+    }
+    if (!await localFileExists(meeting.audioPath)) {
       throw StateError('missing audio');
     }
-    final state = _player.state;
-    if (state == PlayerState.stopped || state == PlayerState.completed) {
-      await _player.setSource(DeviceFileSource(meeting.audioPath));
-    }
+    await _player.setSource(DeviceFileSource(meeting.audioPath));
   }
 
   Future<void> _togglePlay() async {
@@ -139,17 +148,27 @@ class _MeetingDetailScreenState extends State<MeetingDetailScreen> {
       return;
     }
 
-    final file = File(meeting.audioPath);
-    if (!await file.exists()) {
+    try {
+      if (_usesRemoteAudio) {
+        final bytes = await widget.repository.readAudioBytes(meeting);
+        await _player.play(BytesSource(Uint8List.fromList(bytes)));
+      } else {
+        if (!await localFileExists(meeting.audioPath)) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('找不到录音文件')),
+          );
+          return;
+        }
+        await _player.play(DeviceFileSource(meeting.audioPath));
+      }
+      setState(() => _playing = true);
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('找不到录音文件')),
+        const SnackBar(content: Text('无法播放音频')),
       );
-      return;
     }
-
-    await _player.play(DeviceFileSource(meeting.audioPath));
-    setState(() => _playing = true);
   }
 
   Future<void> _seekTo(Duration position) async {
@@ -261,7 +280,7 @@ class _MeetingDetailScreenState extends State<MeetingDetailScreen> {
     );
     if (confirmed != true) return;
     await _player.stop();
-    await widget.repository.delete(meeting);
+    await widget.repository.softDelete(meeting);
     if (!mounted) return;
     Navigator.pop(context);
   }

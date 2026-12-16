@@ -28,11 +28,11 @@ P0 MVP 已闭环。P1 已提供会议存储、整场同步与网页端 LLM 转�
 - 对话列表、说话人改名、时间码跳播、复制  
 - 会议总结：云 API（BYOK）或本地 LLM（如 Ollama），客户端直连  
 
-## P1（进行中）
+## P1
 
-- 会议存储 API、`POST /v1/sync`、`/v1/llm/chat|test`  
+- 会议存储 API、`POST /v1/sync`、`/v1/llm/chat|test`、会议分析  
 - 移动端同步开关（设置中，默认关闭）  
-- ⬜ Flutter Web 界面  
+- Flutter Web：`flutter build web` 后由后端挂载静态资源（见 [docs/run.md](./docs/run.md)） 
 
 ## 快速开始
 

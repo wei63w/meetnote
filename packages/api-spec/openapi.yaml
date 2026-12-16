@@ -174,6 +174,30 @@ paths:
           description: Soft-deleted
         "404":
           description: Not found
+  /v1/meetings/{meeting_id}/analyze:
+    post:
+      summary: Queue ASR for a stored meeting audio
+      operationId: analyzeMeeting
+      parameters:
+        - $ref: "#/components/parameters/MeetingId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                language: { type: string, default: zh }
+                speaker_count_hint: { type: integer, nullable: true }
+      responses:
+        "201":
+          description: Job queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobCreateResponse"
+        "404":
+          description: Meeting or audio not found
   /v1/meetings/{meeting_id}/summary:
     put:
       summary: Replace meeting summary

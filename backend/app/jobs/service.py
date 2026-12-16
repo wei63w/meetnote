@@ -60,6 +60,46 @@ async def create_job(
     )
 
 
+async def create_job_from_audio_path(
+    session: AsyncSession,
+    *,
+    audio_path: Path,
+    language: str = "zh",
+    speaker_count_hint: Optional[int] = None,
+    meeting_id: Optional[str] = None,
+    original_filename: Optional[str] = None,
+) -> JobCreateResponse:
+    """Queue a job that reuses an already-stored audio file (web / analyze)."""
+    if not audio_path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Meeting audio not found",
+        )
+
+    job_id = str(uuid.uuid4())
+    job = Job(
+        id=job_id,
+        meeting_id=meeting_id,
+        status=JobStatus.queued,
+        stage=JobStage.queued,
+        language=language or "zh",
+        speaker_count_hint=speaker_count_hint,
+        audio_path=str(audio_path),
+        original_filename=original_filename or audio_path.name,
+        content_type=None,
+    )
+    session.add(job)
+    await session.commit()
+    await session.refresh(job)
+    await enqueue(job.id)
+
+    return JobCreateResponse(
+        job_id=job.id,
+        status=job.status.value,
+        stage=job.stage.value,
+    )
+
+
 async def get_job_status(session: AsyncSession, job_id: str) -> JobStatusResponse:
     job = await _get_or_404(session, job_id)
     return JobStatusResponse(

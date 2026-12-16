@@ -1,12 +1,14 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/llm_config.dart';
-import '../data/meeting_repository.dart';
+import '../data/meeting_store.dart';
 import '../services/analysis_client.dart';
 import '../services/llm_client.dart';
+import '../services/llm_proxy_client.dart';
 import '../services/settings_store.dart';
-import '../services/sync_service.dart';
+import '../services/sync_bridge.dart';
 import '../theme/meetnote_colors.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -18,7 +20,7 @@ class SettingsScreen extends StatefulWidget {
   });
 
   final SettingsStore settingsStore;
-  final MeetingRepository? repository;
+  final MeetingStore? repository;
   final bool initialFocusLlm;
 
   @override
@@ -200,22 +202,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _runSync() async {
     final repository = widget.repository;
-    if (repository == null) return;
+    if (repository == null || kIsWeb || repository.isRemote) return;
     setState(() {
       _syncing = true;
       _syncMessage = null;
     });
-    final sync = SyncService(
-      repository: repository,
-      settingsStore: widget.settingsStore,
-    );
     try {
-      final result = await sync.syncNow();
+      final message = await runMeetingSync(
+        repository: repository,
+        settingsStore: widget.settingsStore,
+      );
       if (!mounted) return;
-      setState(() {
-        _syncMessage =
-            '已推送 ${result.pushed} · 拉取 ${result.pulled} · 冲突 ${result.conflicts}';
-      });
+      setState(() => _syncMessage = message);
     } on AnalysisException catch (error) {
       if (!mounted) return;
       setState(() => _syncMessage = '同步失败：${error.message}');
@@ -242,15 +240,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _llmTestMessage = null;
     });
     final config = _llmMode == LlmMode.cloud ? _cloudDraft : _localDraft;
-    final client = LlmClient(config: config);
     try {
-      await client.testConnection();
+      if (kIsWeb) {
+        final analysis = AnalysisSettings(
+          baseUrl: _analysisUrlController.text.trim(),
+          accessToken: _analysisTokenController.text.trim(),
+        );
+        if (!analysis.isConfigured) {
+          setState(() {
+            _llmTestOk = false;
+            _llmTestMessage = '网页端测试需先填写分析服务地址与令牌';
+          });
+          return;
+        }
+        final proxy = LlmProxyClient(analysis: analysis, config: config);
+        try {
+          await proxy.testConnection();
+        } finally {
+          proxy.close();
+        }
+      } else {
+        final client = LlmClient(config: config);
+        try {
+          await client.testConnection();
+        } finally {
+          client.close();
+        }
+      }
       if (!mounted) return;
       setState(() {
         _llmTestOk = true;
         _llmTestMessage = '连接成功 · ${config.model.trim()}';
       });
     } on LlmException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _llmTestOk = false;
+        _llmTestMessage = error.message;
+      });
+    } on AnalysisException catch (error) {
       if (!mounted) return;
       setState(() {
         _llmTestOk = false;
@@ -263,7 +291,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _llmTestMessage = '无法连接模型服务，请检查地址、Key 与网络';
       });
     } finally {
-      client.close();
       if (mounted) setState(() => _testingLlm = false);
     }
   }
@@ -477,57 +504,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 if (_llmTestMessage != null)
                   _statusText(_llmTestMessage!, ok: _llmTestOk),
-                const SizedBox(height: 28),
-                _sectionTitle('多端同步'),
-                const SizedBox(height: 8),
-                const Text(
-                  '默认关闭。开启后，整场会议（含对话与总结）会同步到你的自托管后端，便于网页端查看。冲突时保留版本较新的一侧并提示冲突数量。',
-                  style: TextStyle(
-                    color: MeetNoteColors.ink3,
-                    height: 1.45,
-                    fontSize: 13.5,
-                  ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('同步到我的服务器'),
-                  value: _syncEnabled,
-                  onChanged: (value) async {
-                    setState(() => _syncEnabled = value);
-                    await widget.settingsStore.saveSyncEnabled(value);
-                  },
-                ),
-                if (_syncEnabled && widget.repository != null) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed: _syncing ? null : _runSync,
-                      child: Text(_syncing ? '同步中…' : '立即同步'),
+                if (!kIsWeb && !(widget.repository?.isRemote ?? false)) ...[
+                  const SizedBox(height: 28),
+                  _sectionTitle('多端同步'),
+                  const SizedBox(height: 8),
+                  const Text(
+                    '默认关闭。开启后，整场会议（含对话与总结）会同步到你的自托管后端，便于网页端查看。冲突时保留版本较新的一侧并提示冲突数量。',
+                    style: TextStyle(
+                      color: MeetNoteColors.ink3,
+                      height: 1.45,
+                      fontSize: 13.5,
                     ),
                   ),
-                  if (_syncMessage != null)
-                    _statusText(_syncMessage!, ok: !_syncMessage!.contains('失败')),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('同步到我的服务器'),
+                    value: _syncEnabled,
+                    onChanged: (value) async {
+                      setState(() => _syncEnabled = value);
+                      await widget.settingsStore.saveSyncEnabled(value);
+                    },
+                  ),
+                  if (_syncEnabled && widget.repository != null) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: _syncing ? null : _runSync,
+                        child: Text(_syncing ? '同步中…' : '立即同步'),
+                      ),
+                    ),
+                    if (_syncMessage != null)
+                      _statusText(
+                        _syncMessage!,
+                        ok: !_syncMessage!.contains('失败'),
+                      ),
+                  ],
                 ],
                 const SizedBox(height: 28),
                 _sectionTitle('隐私与限制'),
                 const SizedBox(height: 8),
-                const Text(
-                  '音频与转写默认保存在本机。分析时音频发往你配置的自托管后端；生成总结时文本发往你选择的云 API 或本地 LLM。本应用不提供官方云托管，开发者不中转你的数据。',
-                  style: TextStyle(
+                Text(
+                  kIsWeb || (widget.repository?.isRemote ?? false)
+                      ? '网页端会议数据保存在你的自托管后端。总结请求经该后端转发到你配置的云 API 或本地 LLM；密钥保存在当前浏览器。本应用不提供官方云托管。'
+                      : '音频与转写默认保存在本机。分析时音频发往你配置的自托管后端；生成总结时文本发往你选择的云 API 或本地 LLM。本应用不提供官方云托管，开发者不中转你的数据。',
+                  style: const TextStyle(
                     color: MeetNoteColors.ink3,
                     height: 1.5,
                     fontSize: 13.5,
                   ),
                 ),
-                const SizedBox(height: 10),
-                const Text(
-                  '录音说明：已申请后台音频能力，熄屏或切到其他 App 时通常可短时续录，但受系统限制，长时间后台不保证完整。重要会议请尽量保持 App 在前台。',
-                  style: TextStyle(
-                    color: MeetNoteColors.ink3,
-                    height: 1.5,
-                    fontSize: 13.5,
+                if (!kIsWeb) ...[
+                  const SizedBox(height: 10),
+                  const Text(
+                    '录音说明：已申请后台音频能力，熄屏或切到其他 App 时通常可短时续录，但受系统限制，长时间后台不保证完整。重要会议请尽量保持 App 在前台。',
+                    style: TextStyle(
+                      color: MeetNoteColors.ink3,
+                      height: 1.5,
+                      fontSize: 13.5,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
     );

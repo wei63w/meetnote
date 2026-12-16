@@ -1,9 +1,12 @@
 import 'dart:convert';
 
-import '../data/meeting_repository.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import '../data/meeting_store.dart';
 import '../models/summary.dart';
 import '../models/transcript.dart';
 import 'llm_client.dart';
+import 'llm_proxy_client.dart';
 import 'settings_store.dart';
 
 const defaultSummarySystemPrompt = '''
@@ -24,7 +27,7 @@ class SummaryService {
     required this.settingsStore,
   });
 
-  final MeetingRepository repository;
+  final MeetingStore repository;
   final SettingsStore settingsStore;
 
   Future<MeetingSummary> generate({
@@ -42,53 +45,69 @@ class SummaryService {
     }
 
     final config = settings.activeLlm;
-    final client = LlmClient(config: config);
-    try {
-      final transcriptText = _formatTranscript(transcript);
-      final content = await client.chat(
-        messages: [
-          {'role': 'system', 'content': defaultSummarySystemPrompt},
-          {
-            'role': 'user',
-            'content':
-                '会议标题：$meetingTitle\n\n转写内容：\n$transcriptText\n\n请输出 JSON。',
-          },
-        ],
-      );
+    final transcriptText = _formatTranscript(transcript);
+    final messages = [
+      {'role': 'system', 'content': defaultSummarySystemPrompt},
+      {
+        'role': 'user',
+        'content':
+            '会议标题：$meetingTitle\n\n转写内容：\n$transcriptText\n\n请输出 JSON。',
+      },
+    ];
 
-      final parsed = _parseModelJson(content);
-      final overview = (parsed['overview'] ?? '').toString().trim();
-      final topics = _asStringList(parsed['topics']);
-      final decisions = _asStringList(parsed['decisions']);
-      final actionItems = _asStringList(parsed['action_items']);
-      final risks = _asStringList(parsed['risks']);
-
-      final markdown = MeetingSummary.toMarkdown(
-        overview: overview.isEmpty ? content.trim() : overview,
-        topics: topics,
-        decisions: decisions,
-        actionItems: actionItems,
-        risks: risks,
+    late final String content;
+    if (kIsWeb || repository.isRemote) {
+      if (!settings.analysis.isConfigured) {
+        throw LlmException('网页端总结需先配置分析服务地址与令牌（经后端转发）');
+      }
+      final proxy = LlmProxyClient(
+        analysis: settings.analysis,
+        config: config,
       );
-
-      final now = DateTime.now();
-      final summary = MeetingSummary(
-        meetingId: meetingId,
-        overview: overview.isEmpty ? '（见下方 Markdown）' : overview,
-        topics: topics,
-        decisions: decisions,
-        actionItems: actionItems,
-        risks: risks,
-        markdown: markdown,
-        model: config.model.trim(),
-        generatedAt: now,
-        updatedAt: now,
-      );
-      await repository.saveSummary(summary);
-      return summary;
-    } finally {
-      client.close();
+      try {
+        content = await proxy.chat(messages: messages);
+      } finally {
+        proxy.close();
+      }
+    } else {
+      final client = LlmClient(config: config);
+      try {
+        content = await client.chat(messages: messages);
+      } finally {
+        client.close();
+      }
     }
+
+    final parsed = _parseModelJson(content);
+    final overview = (parsed['overview'] ?? '').toString().trim();
+    final topics = _asStringList(parsed['topics']);
+    final decisions = _asStringList(parsed['decisions']);
+    final actionItems = _asStringList(parsed['action_items']);
+    final risks = _asStringList(parsed['risks']);
+
+    final markdown = MeetingSummary.toMarkdown(
+      overview: overview.isEmpty ? content.trim() : overview,
+      topics: topics,
+      decisions: decisions,
+      actionItems: actionItems,
+      risks: risks,
+    );
+
+    final now = DateTime.now();
+    final summary = MeetingSummary(
+      meetingId: meetingId,
+      overview: overview.isEmpty ? '（见下方 Markdown）' : overview,
+      topics: topics,
+      decisions: decisions,
+      actionItems: actionItems,
+      risks: risks,
+      markdown: markdown,
+      model: config.model.trim(),
+      generatedAt: now,
+      updatedAt: now,
+    );
+    await repository.saveSummary(summary);
+    return summary;
   }
 
   String _formatTranscript(MeetingTranscript transcript) {

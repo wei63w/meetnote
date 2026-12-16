@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -90,13 +89,14 @@ class AnalysisClient {
   }
 
   Future<String> createJob({
-    required File audioFile,
+    required List<int> audioBytes,
+    required String filename,
     required String meetingId,
     String language = 'zh',
     int? speakerCountHint,
   }) async {
-    if (!await audioFile.exists()) {
-      throw AnalysisException('找不到本地录音文件');
+    if (audioBytes.isEmpty) {
+      throw AnalysisException('录音文件为空');
     }
 
     final request = http.MultipartRequest('POST', _uri('/v1/jobs'));
@@ -107,10 +107,10 @@ class AnalysisClient {
       request.fields['speaker_count_hint'] = '$speakerCountHint';
     }
     request.files.add(
-      await http.MultipartFile.fromPath(
+      http.MultipartFile.fromBytes(
         'file',
-        audioFile.path,
-        filename: p.basename(audioFile.path),
+        audioBytes,
+        filename: p.basename(filename),
       ),
     );
 

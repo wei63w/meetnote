@@ -398,6 +398,33 @@ async def get_meeting_entity(
     return await _load_meeting(session, meeting_id)
 
 
+async def apply_analysis_result(
+    session: AsyncSession,
+    meeting_id: str,
+    *,
+    speakers: List[SpeakerPayload],
+    segments: List[SegmentPayload],
+) -> Optional[MeetingPayload]:
+    """Persist ASR output onto a stored meeting (web / linked jobs)."""
+    meeting = await _load_meeting(session, meeting_id)
+    if meeting is None or meeting.deleted_at is not None:
+        return None
+    existing_summary = to_payload(meeting).summary
+    _replace_children(
+        meeting,
+        speakers=speakers,
+        segments=segments,
+        summary=existing_summary,
+    )
+    meeting.status = "ready"
+    meeting.version += 1
+    meeting.updated_at = _utcnow()
+    await session.commit()
+    refreshed = await _load_meeting(session, meeting_id)
+    assert refreshed is not None
+    return to_payload(refreshed)
+
+
 def delete_meeting_files(settings: Settings, meeting_id: str) -> None:
     path = settings.data_dir / "meetings" / meeting_id
     if path.exists():

@@ -9,6 +9,7 @@ import '../data/meeting_repository.dart';
 import '../models/meeting.dart';
 import '../models/summary.dart';
 import '../models/transcript.dart';
+import '../platform/local_fs.dart';
 import 'analysis_client.dart';
 import 'settings_store.dart';
 
@@ -104,7 +105,8 @@ class SyncService {
         );
 
         final needsAudio = map['has_audio'] == true &&
-            (merged.audioPath.isEmpty || !File(merged.audioPath).existsSync());
+            (merged.audioPath.isEmpty ||
+                !(await localFileExists(merged.audioPath)));
         if (needsAudio && merged.deletedAt == null) {
           await _downloadAudio(app.analysis, remote.id, client);
         }

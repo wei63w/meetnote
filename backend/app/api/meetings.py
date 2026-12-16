@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from typing import Optional
 
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 
 from app.deps import AppSettings, AuthToken, DbSession
+from app.jobs import service as job_service
+from app.schemas.jobs import JobCreateResponse
 from app.schemas.meetings import (
     MeetingListResponse,
     MeetingPatchRequest,
@@ -13,6 +16,11 @@ from app.schemas.meetings import (
     SummaryPayload,
 )
 from app.storage import meetings as meeting_store
+
+
+class MeetingAnalyzeRequest(BaseModel):
+    language: str = Field(default="zh")
+    speaker_count_hint: Optional[int] = None
 
 router = APIRouter(prefix="/meetings", tags=["meetings"])
 
@@ -104,6 +112,37 @@ async def put_audio(
     if meeting is None:
         raise HTTPException(status_code=404, detail="Meeting not found")
     return meeting
+
+
+@router.post(
+    "/{meeting_id}/analyze",
+    response_model=JobCreateResponse,
+    status_code=201,
+)
+async def analyze_meeting(
+    meeting_id: str,
+    session: DbSession,
+    _: AuthToken,
+    body: Optional[MeetingAnalyzeRequest] = None,
+) -> JobCreateResponse:
+    """Queue ASR for a meeting that already has audio stored on the server."""
+    entity = await meeting_store.get_meeting_entity(session, meeting_id)
+    if entity is None or entity.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    path = meeting_store.resolve_audio_path(entity)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Audio not found")
+    req = body or MeetingAnalyzeRequest()
+    entity.status = "processing"
+    await session.commit()
+    return await job_service.create_job_from_audio_path(
+        session,
+        audio_path=path,
+        language=req.language,
+        speaker_count_hint=req.speaker_count_hint,
+        meeting_id=meeting_id,
+        original_filename=path.name,
+    )
 
 
 @router.get("/{meeting_id}/audio")

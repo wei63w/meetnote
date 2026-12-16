@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:io';
 
-import '../data/meeting_repository.dart';
+import '../data/meeting_store.dart';
+import '../data/remote_meeting_repository.dart';
 import '../models/meeting.dart';
 import '../models/transcript.dart';
 import 'analysis_client.dart';
@@ -53,7 +53,7 @@ class AnalysisService {
     required this.settingsStore,
   });
 
-  final MeetingRepository repository;
+  final MeetingStore repository;
   final SettingsStore settingsStore;
 
   Future<MeetingTranscript> analyzeMeeting(
@@ -80,11 +80,23 @@ class AnalysisService {
       );
       await repository.upsert(updated);
 
-      jobId = await client.createJob(
-        audioFile: File(meeting.audioPath),
-        meetingId: meeting.id,
-        language: appSettings.transcriptionLanguage,
-      );
+      if (repository is RemoteMeetingRepository) {
+        jobId = await (repository as RemoteMeetingRepository).analyzeStoredMeeting(
+          meeting.id,
+          language: appSettings.transcriptionLanguage,
+        );
+      } else {
+        final bytes = await repository.readAudioBytes(meeting);
+        final filename = meeting.audioPath.isNotEmpty
+            ? meeting.audioPath
+            : '${meeting.id}.m4a';
+        jobId = await client.createJob(
+          audioBytes: bytes,
+          filename: filename,
+          meetingId: meeting.id,
+          language: appSettings.transcriptionLanguage,
+        );
+      }
       onProgress?.call(
         AnalysisProgress(stage: AnalysisStage.uploading, jobId: jobId),
       );
@@ -147,11 +159,12 @@ class AnalysisService {
         status: MeetingStatus.failed,
         updatedAt: DateTime.now(),
       );
-      await repository.upsert(failed);
-      if (error is AnalysisException) rethrow;
-      if (error is SocketException) {
-        throw AnalysisException('无法连接分析服务，请检查地址与网络');
+      try {
+        await repository.upsert(failed);
+      } catch (_) {
+        // Best-effort status update.
       }
+      if (error is AnalysisException) rethrow;
       if (error is TimeoutException) {
         throw AnalysisException('连接分析服务超时，请稍后重试');
       }

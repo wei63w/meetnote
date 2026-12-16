@@ -79,7 +79,23 @@ async def process_job(job_id: str) -> None:
             job.status = JobStatus.succeeded
             job.stage = JobStage.done
             job.result_json = json.dumps(payload, ensure_ascii=False)
+            meeting_id = job.meeting_id
             await session.commit()
+
+            if meeting_id:
+                from app.schemas.meetings import SegmentPayload, SpeakerPayload
+                from app.storage import meetings as meeting_store
+
+                await meeting_store.apply_analysis_result(
+                    session,
+                    meeting_id,
+                    speakers=[
+                        SpeakerPayload(**item) for item in payload["speakers"]
+                    ],
+                    segments=[
+                        SegmentPayload(**item) for item in payload["segments"]
+                    ],
+                )
 
         logger.info("Job %s succeeded", job_id)
     except Exception as exc:  # noqa: BLE001 — surface any pipeline failure to client

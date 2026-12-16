@@ -1,18 +1,27 @@
-import 'dart:io';
-
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 import '../models/meeting.dart';
 import '../models/summary.dart';
 import '../models/transcript.dart';
+import '../platform/local_fs.dart';
+import '../utils/format.dart';
 import 'meeting_database.dart';
+import 'meeting_store.dart';
 
-class MeetingRepository {
+class MeetingRepository implements MeetingStore {
   MeetingRepository({MeetingDatabase? database})
       : _database = database ?? MeetingDatabase.instance;
 
   final MeetingDatabase _database;
+  final _uuid = const Uuid();
 
+  @override
+  bool get isRemote => false;
+
+  @override
   Future<List<Meeting>> listMeetings({String query = ''}) async {
     final db = await _database.database;
     final rows = query.trim().isEmpty
@@ -30,12 +39,14 @@ class MeetingRepository {
     return rows.map(Meeting.fromMap).toList();
   }
 
+  @override
   Future<List<Meeting>> listMeetingsIncludingDeleted() async {
     final db = await _database.database;
     final rows = await db.query('meetings', orderBy: 'started_at DESC');
     return rows.map(Meeting.fromMap).toList();
   }
 
+  @override
   Future<Meeting?> getMeeting(String id) async {
     final db = await _database.database;
     final rows = await db.query(
@@ -48,6 +59,7 @@ class MeetingRepository {
     return Meeting.fromMap(rows.first);
   }
 
+  @override
   Future<void> upsert(Meeting meeting) async {
     final db = await _database.database;
     await db.insert(
@@ -57,6 +69,7 @@ class MeetingRepository {
     );
   }
 
+  @override
   Future<MeetingTranscript> getTranscript(String meetingId) async {
     final db = await _database.database;
     final speakerRows = await db.query(
@@ -77,6 +90,7 @@ class MeetingRepository {
     );
   }
 
+  @override
   Future<void> saveTranscript(
     String meetingId,
     MeetingTranscript transcript,
@@ -110,6 +124,7 @@ class MeetingRepository {
     });
   }
 
+  @override
   Future<void> renameSpeaker(Speaker speaker, String displayName) async {
     final db = await _database.database;
     await db.update(
@@ -120,6 +135,7 @@ class MeetingRepository {
     );
   }
 
+  @override
   Future<MeetingSummary?> getSummary(String meetingId) async {
     final db = await _database.database;
     final rows = await db.query(
@@ -132,6 +148,7 @@ class MeetingRepository {
     return MeetingSummary.fromMap(rows.first);
   }
 
+  @override
   Future<void> saveSummary(MeetingSummary summary) async {
     final db = await _database.database;
     await db.insert(
@@ -141,6 +158,7 @@ class MeetingRepository {
     );
   }
 
+  @override
   Future<void> softDelete(Meeting meeting) async {
     final now = DateTime.now();
     final marked = meeting.copyWith(
@@ -149,10 +167,7 @@ class MeetingRepository {
       version: meeting.version + 1,
     );
     await upsert(marked);
-    final file = File(meeting.audioPath);
-    if (await file.exists()) {
-      await file.delete();
-    }
+    await deleteLocalFileIfExists(meeting.audioPath);
   }
 
   /// Hard delete local rows (used after sync has already marked deleted remotely).
@@ -173,5 +188,42 @@ class MeetingRepository {
     if (summary != null) {
       await saveSummary(summary);
     }
+  }
+
+  @override
+  Future<List<int>> readAudioBytes(Meeting meeting) {
+    return readLocalFileBytes(meeting.audioPath);
+  }
+
+  @override
+  Future<Meeting> createFromAudioBytes({
+    required List<int> bytes,
+    required String filename,
+    String? title,
+    String language = 'zh',
+  }) async {
+    final docs = await getApplicationDocumentsDirectory();
+    final audioDirPath = p.join(docs.path, 'recordings');
+    final id = _uuid.v4();
+    final ext = p.extension(filename).replaceFirst('.', '');
+    final safeExt = ext.isEmpty ? 'm4a' : ext.toLowerCase();
+    final destPath = p.join(audioDirPath, '$id.$safeExt');
+    await writeLocalFileBytes(destPath, bytes, ensureDir: audioDirPath);
+
+    final now = DateTime.now();
+    final baseName = p.basenameWithoutExtension(filename);
+    final resolvedTitle = (title ?? baseName).trim();
+    final meeting = Meeting(
+      id: id,
+      title: resolvedTitle.isEmpty ? defaultMeetingTitle(now) : resolvedTitle,
+      startedAt: now,
+      durationMs: 0,
+      status: MeetingStatus.draft,
+      audioPath: destPath,
+      updatedAt: now,
+      language: language,
+    );
+    await upsert(meeting);
+    return meeting;
   }
 }

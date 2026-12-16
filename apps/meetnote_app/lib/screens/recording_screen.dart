@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../data/meeting_repository.dart';
+import '../data/meeting_store.dart';
 import '../models/meeting.dart';
 import '../services/recording_service.dart';
 import '../theme/meetnote_colors.dart';
@@ -13,7 +13,7 @@ import '../utils/format.dart';
 class RecordingScreen extends StatefulWidget {
   const RecordingScreen({super.key, required this.repository});
 
-  final MeetingRepository repository;
+  final MeetingStore repository;
 
   @override
   State<RecordingScreen> createState() => _RecordingScreenState();

@@ -56,6 +56,9 @@ class Settings(BaseSettings):
 
     cors_origins: List[str] = ["*"]
 
+    # Flutter Web build output (optional). Served at / when directory exists.
+    web_dist_dir: Path = Path("../apps/meetnote_app/build/web")
+
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.upload_dir.mkdir(parents=True, exist_ok=True)
