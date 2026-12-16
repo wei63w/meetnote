@@ -23,4 +23,12 @@ backend/data/
 backend/.env
 *.egg-info/
 .Python
+dist/
+backend/dist/
+
+# Local signing / release secrets
+**/key.properties
+**/*.jks
+**/*.keystore
+**/*.mobileprovision
 

@@ -117,6 +117,15 @@ MEETNOTE_ACCESS_TOKEN=dev-token \
 
 完整联调说明（真机、FunASR、Ollama、Docker）见 **[docs/run.md](./docs/run.md)**。
 
+### 打包发布
+
+| 产物 | 命令 |
+|------|------|
+| 后端 Docker 镜像 + wheel | `./scripts/build_backend_package.sh` |
+| Android APK / iOS IPA | `./scripts/build_mobile_release.sh` |
+
+细节与签名前提见 **[docs/packaging.md](./docs/packaging.md)**。
+
 ---
 
 ## 主要 API（节选）
@@ -150,6 +159,7 @@ MEETNOTE_ACCESS_TOKEN=dev-token \
 |------|------|
 | [docs/status.md](./docs/status.md) | 已完成 / 未完成 / 分期目标 |
 | [docs/run.md](./docs/run.md) | 本地运行与联调 |
+| [docs/packaging.md](./docs/packaging.md) | 手机 release / 后端 Docker·wheel 打包 |
 | [docs/PRD.md](./docs/PRD.md) | 产品需求 |
 | [docs/architecture.md](./docs/architecture.md) | 架构设计 |
 | [backend/README.md](./backend/README.md) | 后端、FunASR、Docker |

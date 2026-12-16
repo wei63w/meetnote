@@ -1,6 +1,6 @@
 [project]
 name = "meetnote-backend"
-version = "0.1.0"
+version = "0.2.0"
 description = "MeetNote self-hosted analysis backend (ASR + diarization jobs)"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -13,13 +13,14 @@ dependencies = [
     "pydantic-settings>=2.6.0",
     "python-multipart>=0.0.17",
     "aiofiles>=24.1.0",
+    "httpx>=0.28.0",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "httpx>=0.28.0",
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
+    "build>=1.2.0",
 ]
 asr = [
     "funasr>=1.2.0",
@@ -27,6 +28,9 @@ asr = [
     "torchaudio",
     "modelscope",
 ]
+
+[project.scripts]
+meetnote-backend = "app.cli:main"
 
 [build-system]
 requires = ["hatchling"]
