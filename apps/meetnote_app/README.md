@@ -1,22 +1,24 @@
-# MeetNote App（Flutter · 移动端）
+# MeetNote App（Flutter）
 
-手机端 MVP：录音 → 分析对话 → 生成会议总结。
+客户端覆盖 **iOS / Android（P0）** 与 **Web（P1）**：录音或上传 → 分析对话 → 生成会议总结。
 
-## 已实现（P0）
+## 已实现
+
+**移动端**
 
 - 会议列表、搜索、空状态  
 - 录音（暂停 / 继续 / 结束确认）  
-- 本地 SQLite + m4a；详情播放、拖动进度、删会议、**导入音频**  
-- 设置：转写语言（中文 / English / 自动）  
-
-- Job API：设置地址/Token、上传轮询、对话列表、说话人改名  
-- 时间码跳播、复制单条/全文  
+- 本地 SQLite + m4a；详情播放、拖动进度、删会议、导入音频  
+- Job API：设置地址 / Token、上传轮询、对话列表、说话人改名  
+- 时间码跳播、复制单条 / 全文  
 - 总结：云 API BYOK + 本地 LLM；生成 / 重生成 / 编辑 / 复制 Markdown  
-- 设置页隐私说明  
+- 转写语言、隐私说明、可选「同步到我的服务器」
 
-## 尚未实现（P1+）
+**网页端**
 
-- 多端同步、网页端、文件导入音频  
+- 远程会议仓库（读写自托管后端）  
+- 上传音频为主路径（浏览器录音不作为主路径）  
+- 总结经后端 `/v1/llm/*` 转发  
 
 ## 运行
 
@@ -25,11 +27,18 @@
 ```bash
 cd apps/meetnote_app
 flutter pub get
+
+# 移动端（Xcode 27+ 请用 Device Hub，不要 open -a Simulator）
 flutter run -d "iPhone 17"
+
+# 网页（开发）
+flutter run -d chrome
+
+# 网页（随后端静态部署）
+flutter build web --release
 ```
 
-> 不要在 `backend/` 下执行 `flutter run`。  
-> Xcode 27 请用 **Device Hub**，不要用 `open -a Simulator`。
+> 不要在 `backend/` 下执行 `flutter run`。
 
 ## 配色
 
