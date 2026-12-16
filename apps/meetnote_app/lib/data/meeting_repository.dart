@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/meeting.dart';
+import '../models/summary.dart';
+import '../models/transcript.dart';
 import 'meeting_database.dart';
 
 class MeetingRepository {
@@ -45,9 +47,110 @@ class MeetingRepository {
     );
   }
 
+  Future<MeetingTranscript> getTranscript(String meetingId) async {
+    final db = await _database.database;
+    final speakerRows = await db.query(
+      'speakers',
+      where: 'meeting_id = ?',
+      whereArgs: [meetingId],
+      orderBy: 'label ASC',
+    );
+    final segmentRows = await db.query(
+      'segments',
+      where: 'meeting_id = ?',
+      whereArgs: [meetingId],
+      orderBy: 'start_ms ASC',
+    );
+    return MeetingTranscript(
+      speakers: speakerRows.map(Speaker.fromMap).toList(),
+      segments: segmentRows.map(Segment.fromMap).toList(),
+    );
+  }
+
+  Future<void> saveTranscript(
+    String meetingId,
+    MeetingTranscript transcript,
+  ) async {
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'segments',
+        where: 'meeting_id = ?',
+        whereArgs: [meetingId],
+      );
+      await txn.delete(
+        'speakers',
+        where: 'meeting_id = ?',
+        whereArgs: [meetingId],
+      );
+      for (final speaker in transcript.speakers) {
+        await txn.insert(
+          'speakers',
+          speaker.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      for (final segment in transcript.segments) {
+        await txn.insert(
+          'segments',
+          segment.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
+  Future<void> renameSpeaker(Speaker speaker, String displayName) async {
+    final db = await _database.database;
+    await db.update(
+      'speakers',
+      {'display_name': displayName},
+      where: 'id = ?',
+      whereArgs: [speaker.id],
+    );
+  }
+
+  Future<MeetingSummary?> getSummary(String meetingId) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'summaries',
+      where: 'meeting_id = ?',
+      whereArgs: [meetingId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return MeetingSummary.fromMap(rows.first);
+  }
+
+  Future<void> saveSummary(MeetingSummary summary) async {
+    final db = await _database.database;
+    await db.insert(
+      'summaries',
+      summary.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
   Future<void> delete(Meeting meeting) async {
     final db = await _database.database;
-    await db.delete('meetings', where: 'id = ?', whereArgs: [meeting.id]);
+    await db.transaction((txn) async {
+      await txn.delete(
+        'summaries',
+        where: 'meeting_id = ?',
+        whereArgs: [meeting.id],
+      );
+      await txn.delete(
+        'segments',
+        where: 'meeting_id = ?',
+        whereArgs: [meeting.id],
+      );
+      await txn.delete(
+        'speakers',
+        where: 'meeting_id = ?',
+        whereArgs: [meeting.id],
+      );
+      await txn.delete('meetings', where: 'id = ?', whereArgs: [meeting.id]);
+    });
     final file = File(meeting.audioPath);
     if (await file.exists()) {
       await file.delete();

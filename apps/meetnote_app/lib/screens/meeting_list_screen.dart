@@ -3,15 +3,22 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../data/meeting_repository.dart';
 import '../models/meeting.dart';
+import '../services/settings_store.dart';
 import '../theme/meetnote_colors.dart';
 import '../widgets/meeting_tile.dart';
 import 'meeting_detail_screen.dart';
 import 'recording_screen.dart';
+import 'settings_screen.dart';
 
 class MeetingListScreen extends StatefulWidget {
-  const MeetingListScreen({super.key, required this.repository});
+  const MeetingListScreen({
+    super.key,
+    required this.repository,
+    required this.settingsStore,
+  });
 
   final MeetingRepository repository;
+  final SettingsStore settingsStore;
 
   @override
   State<MeetingListScreen> createState() => _MeetingListScreenState();
@@ -67,6 +74,7 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
       MaterialPageRoute(
         builder: (_) => MeetingDetailScreen(
           repository: widget.repository,
+          settingsStore: widget.settingsStore,
           meetingId: meeting.id,
         ),
       ),
@@ -97,10 +105,14 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: '设置（即将支持）',
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('设置页将在后续里程碑加入')),
+                    tooltip: '设置',
+                    onPressed: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => SettingsScreen(
+                            settingsStore: widget.settingsStore,
+                          ),
+                        ),
                       );
                     },
                     icon: const Icon(Icons.settings_outlined),

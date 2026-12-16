@@ -1,0 +1,11 @@
+# Optional heavy deps for real ASR + diarization.
+# Install after the base requirements.txt:
+#   pip install -r requirements-funasr.txt
+#
+# Needs ffmpeg on PATH (brew install ffmpeg / apt install ffmpeg).
+# First run downloads models into ./data/models (or MODELSCOPE_CACHE).
+
+funasr>=1.2.0
+torch
+torchaudio
+modelscope

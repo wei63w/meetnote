@@ -10,6 +10,11 @@
 	<string>MeetNote</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>用于录制会议声音，音频默认保存在你的手机。</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
