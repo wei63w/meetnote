@@ -1,6 +1,6 @@
 # MeetNote Backend
 
-自托管分析后端（P0）：接收音频 → 异步 Job → 返回说话人 + 对话片段。
+自托管分析后端：接收音频 → 异步 Job → 返回说话人 + 对话片段（P0）；会议存储、整场同步、LLM 转发（P1）。
 
 默认引擎是 **Mock**（固定样例对话）。真实转写/分人已接入 **FunASR**（`MEETNOTE_ASR_ENGINE=funasr`）。
 
@@ -44,9 +44,9 @@ Access token (Authorization: Bearer <token>): xxxxx
 export MEETNOTE_ACCESS_TOKEN=dev-token
 ```
 
-## 接口一览（P0）
+## 接口一览
 
-均需请求头：`Authorization: Bearer <token>`（`/v1/health` 除外）。
+均需请求头：`Authorization: Bearer <token>`（`/v1/health` 除外）。完整契约见 `packages/api-spec/openapi.yaml`。
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
@@ -55,6 +55,13 @@ export MEETNOTE_ACCESS_TOKEN=dev-token
 | GET | `/v1/jobs/{id}` | 任务状态 |
 | GET | `/v1/jobs/{id}/result` | `speakers[]` + `segments[]` |
 | DELETE | `/v1/jobs/{id}` | 删除任务与临时音频 |
+| GET / POST | `/v1/meetings` | 会议列表 / 上传新建 |
+| GET / PATCH / DELETE | `/v1/meetings/{id}` | 详情 / 更新 / 软删除 |
+| PUT | `/v1/meetings/{id}/summary` | 保存总结 |
+| GET / PUT | `/v1/meetings/{id}/audio` | 音频下载 / 上传 |
+| POST | `/v1/sync` | 整场会议推送 + 拉取 |
+| POST | `/v1/llm/chat` | 网页端 LLM 转发 |
+| POST | `/v1/llm/test` | LLM 连通性测试 |
 
 交互文档：启动后打开 http://127.0.0.1:8000/docs
 

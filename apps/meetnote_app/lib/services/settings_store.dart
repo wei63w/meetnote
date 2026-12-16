@@ -30,6 +30,8 @@ class AppSettings {
     required this.cloud,
     required this.local,
     this.transcriptionLanguage = 'zh',
+    this.syncEnabled = false,
+    this.lastSyncAt,
   });
 
   final AnalysisSettings analysis;
@@ -38,6 +40,8 @@ class AppSettings {
   final LlmProviderConfig local;
   /// ISO-ish code passed to Job API: zh | en | auto
   final String transcriptionLanguage;
+  final bool syncEnabled;
+  final DateTime? lastSyncAt;
 
   LlmProviderConfig get activeLlm =>
       llmMode == LlmMode.cloud ? cloud : local;
@@ -63,6 +67,8 @@ class SettingsStore {
   static const _localModelKey = 'llm_local_model';
   static const _localApiKeyKey = 'llm_local_api_key';
   static const _transcriptionLanguageKey = 'transcription_language';
+  static const _syncEnabledKey = 'sync_enabled';
+  static const _lastSyncAtKey = 'last_sync_at';
 
   static const defaultAnalysisBaseUrl = 'http://127.0.0.1:8000';
   static const defaultCloudBaseUrl = 'https://api.openai.com/v1';
@@ -103,12 +109,16 @@ class SettingsStore {
     );
     final language = prefs.getString(_transcriptionLanguageKey) ??
         defaultTranscriptionLanguage;
+    final syncEnabled = prefs.getBool(_syncEnabledKey) ?? false;
+    final lastSyncRaw = prefs.getString(_lastSyncAtKey);
     return AppSettings(
       analysis: analysis,
       llmMode: mode,
       cloud: cloud,
       local: local,
       transcriptionLanguage: language,
+      syncEnabled: syncEnabled,
+      lastSyncAt: lastSyncRaw == null ? null : DateTime.tryParse(lastSyncRaw),
     );
   }
 
@@ -146,5 +156,15 @@ class SettingsStore {
   Future<void> saveTranscriptionLanguage(String language) async {
     final prefs = await _preferences();
     await prefs.setString(_transcriptionLanguageKey, language.trim());
+  }
+
+  Future<void> saveSyncEnabled(bool enabled) async {
+    final prefs = await _preferences();
+    await prefs.setBool(_syncEnabledKey, enabled);
+  }
+
+  Future<void> saveLastSyncAt(DateTime value) async {
+    final prefs = await _preferences();
+    await prefs.setString(_lastSyncAtKey, value.toUtc().toIso8601String());
   }
 }

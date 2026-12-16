@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "MeetNote Backend"
-    app_version: str = "0.1.0"
+    app_version: str = "0.2.0"
     api_prefix: str = "/v1"
 
     # Access token: generated on first boot if empty, then persisted under data_dir.

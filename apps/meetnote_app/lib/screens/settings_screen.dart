@@ -2,19 +2,23 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/llm_config.dart';
+import '../data/meeting_repository.dart';
 import '../services/analysis_client.dart';
 import '../services/llm_client.dart';
 import '../services/settings_store.dart';
+import '../services/sync_service.dart';
 import '../theme/meetnote_colors.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.settingsStore,
+    this.repository,
     this.initialFocusLlm = false,
   });
 
   final SettingsStore settingsStore;
+  final MeetingRepository? repository;
   final bool initialFocusLlm;
 
   @override
@@ -33,7 +37,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   LlmMode _llmMode = LlmMode.cloud;
   String _transcriptionLanguage = 'zh';
+  bool _syncEnabled = false;
   bool _loading = true;
+  bool _syncing = false;
+  String? _syncMessage;
   bool _savingAnalysis = false;
   bool _savingLlm = false;
   bool _testingAnalysis = false;
@@ -77,6 +84,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _analysisTokenController.text = settings.analysis.accessToken;
       _llmMode = settings.llmMode;
       _transcriptionLanguage = settings.transcriptionLanguage;
+      _syncEnabled = settings.syncEnabled;
       _cloudUrlController.text = settings.cloud.baseUrl;
       _cloudKeyController.text = settings.cloud.apiKey;
       _cloudModelController.text = settings.cloud.model;
@@ -187,6 +195,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } finally {
       client.close();
       if (mounted) setState(() => _testingAnalysis = false);
+    }
+  }
+
+  Future<void> _runSync() async {
+    final repository = widget.repository;
+    if (repository == null) return;
+    setState(() {
+      _syncing = true;
+      _syncMessage = null;
+    });
+    final sync = SyncService(
+      repository: repository,
+      settingsStore: widget.settingsStore,
+    );
+    try {
+      final result = await sync.syncNow();
+      if (!mounted) return;
+      setState(() {
+        _syncMessage =
+            '已推送 ${result.pushed} · 拉取 ${result.pulled} · 冲突 ${result.conflicts}';
+      });
+    } on AnalysisException catch (error) {
+      if (!mounted) return;
+      setState(() => _syncMessage = '同步失败：${error.message}');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _syncMessage = '同步失败，请检查网络与后端');
+    } finally {
+      if (mounted) setState(() => _syncing = false);
     }
   }
 
@@ -440,6 +477,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 if (_llmTestMessage != null)
                   _statusText(_llmTestMessage!, ok: _llmTestOk),
+                const SizedBox(height: 28),
+                _sectionTitle('多端同步'),
+                const SizedBox(height: 8),
+                const Text(
+                  '默认关闭。开启后，整场会议（含对话与总结）会同步到你的自托管后端，便于网页端查看。冲突时保留版本较新的一侧并提示冲突数量。',
+                  style: TextStyle(
+                    color: MeetNoteColors.ink3,
+                    height: 1.45,
+                    fontSize: 13.5,
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('同步到我的服务器'),
+                  value: _syncEnabled,
+                  onChanged: (value) async {
+                    setState(() => _syncEnabled = value);
+                    await widget.settingsStore.saveSyncEnabled(value);
+                  },
+                ),
+                if (_syncEnabled && widget.repository != null) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: _syncing ? null : _runSync,
+                      child: Text(_syncing ? '同步中…' : '立即同步'),
+                    ),
+                  ),
+                  if (_syncMessage != null)
+                    _statusText(_syncMessage!, ok: !_syncMessage!.contains('失败')),
+                ],
                 const SizedBox(height: 28),
                 _sectionTitle('隐私与限制'),
                 const SizedBox(height: 8),

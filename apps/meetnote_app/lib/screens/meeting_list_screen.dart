@@ -157,9 +157,11 @@ class _MeetingListScreenState extends State<MeetingListScreen> {
                         MaterialPageRoute(
                           builder: (_) => SettingsScreen(
                             settingsStore: widget.settingsStore,
+                            repository: widget.repository,
                           ),
                         ),
                       );
+                      await _reload();
                     },
                     icon: const Icon(Icons.settings_outlined),
                     color: MeetNoteColors.ink2,

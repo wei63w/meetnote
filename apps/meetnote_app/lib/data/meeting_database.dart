@@ -21,11 +21,12 @@ class MeetingDatabase {
     final dbPath = p.join(dir.path, 'meetnote.db');
     return openDatabase(
       dbPath,
-      version: 3,
+      version: 4,
       onCreate: (db, version) async {
         await _createV1(db);
         await _createV2(db);
         await _createV3(db);
+        await _createV4(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -33,6 +34,9 @@ class MeetingDatabase {
         }
         if (oldVersion < 3) {
           await _createV3(db);
+        }
+        if (oldVersion < 4) {
+          await _createV4(db);
         }
       },
     );
@@ -101,5 +105,24 @@ class MeetingDatabase {
         FOREIGN KEY(meeting_id) REFERENCES meetings(id) ON DELETE CASCADE
       )
     ''');
+  }
+
+  Future<void> _createV4(Database db) async {
+    // Additive columns for whole-meeting sync (P1).
+    final info = await db.rawQuery('PRAGMA table_info(meetings)');
+    final columns = info.map((row) => row['name'] as String).toSet();
+    if (!columns.contains('language')) {
+      await db.execute(
+        "ALTER TABLE meetings ADD COLUMN language TEXT NOT NULL DEFAULT 'zh'",
+      );
+    }
+    if (!columns.contains('version')) {
+      await db.execute(
+        'ALTER TABLE meetings ADD COLUMN version INTEGER NOT NULL DEFAULT 1',
+      );
+    }
+    if (!columns.contains('deleted_at')) {
+      await db.execute('ALTER TABLE meetings ADD COLUMN deleted_at TEXT');
+    }
   }
 }

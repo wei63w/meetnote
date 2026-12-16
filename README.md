@@ -15,12 +15,24 @@
 | [backend/README.md](./backend/README.md) | 分析后端（Mock / FunASR） |
 | [apps/meetnote_app/README.md](./apps/meetnote_app/README.md) | Flutter 移动端 |
 
+## 当前阶段
+
+P0 MVP 已闭环。P1 已提供会议存储、整场同步与网页端 LLM 转发 API；Flutter Web UI 仍待做。详见 [docs/status.md](./docs/status.md)。
+
+公开仓库：https://github.com/wei63w/meetnote
+
 ## MVP 能力（P0）
 
 - 手机录音、本地存储、播放与删除  
 - 自托管分析后端：上传 → 转写 + 说话人分离（Mock 或 FunASR）  
 - 对话列表、说话人改名、时间码跳播、复制  
 - 会议总结：云 API（BYOK）或本地 LLM（如 Ollama），客户端直连  
+
+## P1（进行中）
+
+- 会议存储 API、`POST /v1/sync`、`/v1/llm/chat|test`  
+- 移动端同步开关（设置中，默认关闭）  
+- ⬜ Flutter Web 界面  
 
 ## 快速开始
 

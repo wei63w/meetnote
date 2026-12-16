@@ -197,7 +197,11 @@ class _MeetingDetailScreenState extends State<MeetingDetailScreen> {
       },
     );
     if (next == null || next.isEmpty || next == meeting.title) return;
-    final updated = meeting.copyWith(title: next, updatedAt: DateTime.now());
+    final updated = meeting.copyWith(
+      title: next,
+      updatedAt: DateTime.now(),
+      version: meeting.version + 1,
+    );
     await widget.repository.upsert(updated);
     if (!mounted) return;
     setState(() => _meeting = updated);
@@ -267,6 +271,7 @@ class _MeetingDetailScreenState extends State<MeetingDetailScreen> {
       MaterialPageRoute(
         builder: (_) => SettingsScreen(
           settingsStore: widget.settingsStore,
+          repository: widget.repository,
           initialFocusLlm: focusLlm,
         ),
       ),

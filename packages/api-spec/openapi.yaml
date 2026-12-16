@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: MeetNote Analysis API
-  version: 0.1.0
-  description: P0 Job API for MeetNote self-hosted backend (Mock ASR by default).
+  version: 0.2.0
+  description: >
+    Self-hosted MeetNote backend: Job ASR API (P0), meeting storage + sync +
+    LLM forward (P1). Bearer token required except health.
 servers:
   - url: http://127.0.0.1:8000
 security:
@@ -95,6 +97,197 @@ paths:
                 $ref: "#/components/schemas/JobResultResponse"
         "409":
           description: Result not ready
+  /v1/meetings:
+    get:
+      summary: List stored meetings
+      operationId: listMeetings
+      responses:
+        "200":
+          description: Meeting list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeetingListResponse"
+    post:
+      summary: Create meeting from audio upload
+      operationId: createMeeting
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                title: { type: string, nullable: true }
+                language: { type: string, default: zh }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeetingPayload"
+  /v1/meetings/{meeting_id}:
+    get:
+      summary: Get meeting
+      operationId: getMeeting
+      parameters:
+        - $ref: "#/components/parameters/MeetingId"
+      responses:
+        "200":
+          description: Meeting
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeetingPayload"
+        "404":
+          description: Not found
+    patch:
+      summary: Patch meeting metadata / speakers
+      operationId: patchMeeting
+      parameters:
+        - $ref: "#/components/parameters/MeetingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MeetingPatchRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeetingPayload"
+        "404":
+          description: Not found
+    delete:
+      summary: Soft-delete meeting
+      operationId: deleteMeeting
+      parameters:
+        - $ref: "#/components/parameters/MeetingId"
+      responses:
+        "204":
+          description: Soft-deleted
+        "404":
+          description: Not found
+  /v1/meetings/{meeting_id}/summary:
+    put:
+      summary: Replace meeting summary
+      operationId: putMeetingSummary
+      parameters:
+        - $ref: "#/components/parameters/MeetingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SummaryPayload"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeetingPayload"
+  /v1/meetings/{meeting_id}/audio:
+    get:
+      summary: Download meeting audio
+      operationId: getMeetingAudio
+      parameters:
+        - $ref: "#/components/parameters/MeetingId"
+      responses:
+        "200":
+          description: Audio bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Not found
+    put:
+      summary: Upload / replace meeting audio
+      operationId: putMeetingAudio
+      parameters:
+        - $ref: "#/components/parameters/MeetingId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeetingPayload"
+  /v1/sync:
+    post:
+      summary: Push local snapshots and pull updates
+      operationId: syncMeetings
+      description: >
+        Version-based whole-meeting sync. Conflicts return server version;
+        client should resolve then re-push with higher version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncRequest"
+      responses:
+        "200":
+          description: Sync result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncResponse"
+  /v1/llm/chat:
+    post:
+      summary: Forward OpenAI-compatible chat (web clients)
+      operationId: llmChat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LlmForwardRequest"
+      responses:
+        "200":
+          description: Upstream chat/completions JSON
+        "502":
+          description: Upstream LLM error
+  /v1/llm/test:
+    post:
+      summary: Test LLM connectivity
+      operationId: llmTest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LlmTestRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, model]
+                properties:
+                  status: { type: string }
+                  model: { type: string }
+        "502":
+          description: Upstream LLM error
 components:
   securitySchemes:
     bearerAuth:
@@ -103,6 +296,12 @@ components:
   parameters:
     JobId:
       name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+    MeetingId:
+      name: meeting_id
       in: path
       required: true
       schema:
@@ -173,3 +372,110 @@ components:
       properties:
         job_id: { type: string }
         deleted: { type: boolean }
+    SummaryPayload:
+      type: object
+      properties:
+        overview: { type: string }
+        topics:
+          type: array
+          items: { type: string }
+        decisions:
+          type: array
+          items: { type: string }
+        action_items:
+          type: array
+          items: { type: string }
+        risks:
+          type: array
+          items: { type: string }
+        markdown: { type: string }
+        model: { type: string, nullable: true }
+        generated_at: { type: string, format: date-time, nullable: true }
+        updated_at: { type: string, format: date-time, nullable: true }
+    MeetingPayload:
+      type: object
+      required:
+        [id, title, started_at, duration_ms, status, language, version, updated_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        started_at: { type: string, format: date-time }
+        duration_ms: { type: integer }
+        status: { type: string }
+        language: { type: string }
+        version: { type: integer }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+        has_audio: { type: boolean }
+        speakers:
+          type: array
+          items: { $ref: "#/components/schemas/SpeakerOut" }
+        segments:
+          type: array
+          items: { $ref: "#/components/schemas/SegmentOut" }
+        summary:
+          $ref: "#/components/schemas/SummaryPayload"
+    MeetingListResponse:
+      type: object
+      required: [meetings]
+      properties:
+        meetings:
+          type: array
+          items: { $ref: "#/components/schemas/MeetingPayload" }
+    MeetingPatchRequest:
+      type: object
+      properties:
+        title: { type: string, nullable: true }
+        status: { type: string, nullable: true }
+        speakers:
+          type: array
+          items: { $ref: "#/components/schemas/SpeakerOut" }
+          nullable: true
+    SyncRequest:
+      type: object
+      properties:
+        push:
+          type: array
+          items: { $ref: "#/components/schemas/MeetingPayload" }
+        pull_since: { type: string, format: date-time, nullable: true }
+    SyncConflict:
+      type: object
+      required: [meeting_id, client_version, server_version, server_updated_at]
+      properties:
+        meeting_id: { type: string }
+        client_version: { type: integer }
+        server_version: { type: integer }
+        server_updated_at: { type: string, format: date-time }
+    SyncResponse:
+      type: object
+      required: [accepted, conflicts, meetings, server_time]
+      properties:
+        accepted:
+          type: array
+          items: { type: string }
+        conflicts:
+          type: array
+          items: { $ref: "#/components/schemas/SyncConflict" }
+        meetings:
+          type: array
+          items: { $ref: "#/components/schemas/MeetingPayload" }
+        server_time: { type: string, format: date-time }
+    LlmForwardRequest:
+      type: object
+      required: [base_url, model]
+      properties:
+        base_url: { type: string, format: uri }
+        api_key: { type: string, nullable: true }
+        model: { type: string }
+        messages:
+          type: array
+          items: { type: object }
+        temperature: { type: number, default: 0.2 }
+        max_tokens: { type: integer, default: 2048 }
+    LlmTestRequest:
+      type: object
+      required: [base_url, model]
+      properties:
+        base_url: { type: string, format: uri }
+        api_key: { type: string, nullable: true }
+        model: { type: string }

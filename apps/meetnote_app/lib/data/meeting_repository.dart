@@ -16,13 +16,23 @@ class MeetingRepository {
   Future<List<Meeting>> listMeetings({String query = ''}) async {
     final db = await _database.database;
     final rows = query.trim().isEmpty
-        ? await db.query('meetings', orderBy: 'started_at DESC')
+        ? await db.query(
+            'meetings',
+            where: 'deleted_at IS NULL',
+            orderBy: 'started_at DESC',
+          )
         : await db.query(
             'meetings',
-            where: 'title LIKE ?',
+            where: 'deleted_at IS NULL AND title LIKE ?',
             whereArgs: ['%${query.trim()}%'],
             orderBy: 'started_at DESC',
           );
+    return rows.map(Meeting.fromMap).toList();
+  }
+
+  Future<List<Meeting>> listMeetingsIncludingDeleted() async {
+    final db = await _database.database;
+    final rows = await db.query('meetings', orderBy: 'started_at DESC');
     return rows.map(Meeting.fromMap).toList();
   }
 
@@ -131,29 +141,37 @@ class MeetingRepository {
     );
   }
 
-  Future<void> delete(Meeting meeting) async {
-    final db = await _database.database;
-    await db.transaction((txn) async {
-      await txn.delete(
-        'summaries',
-        where: 'meeting_id = ?',
-        whereArgs: [meeting.id],
-      );
-      await txn.delete(
-        'segments',
-        where: 'meeting_id = ?',
-        whereArgs: [meeting.id],
-      );
-      await txn.delete(
-        'speakers',
-        where: 'meeting_id = ?',
-        whereArgs: [meeting.id],
-      );
-      await txn.delete('meetings', where: 'id = ?', whereArgs: [meeting.id]);
-    });
+  Future<void> softDelete(Meeting meeting) async {
+    final now = DateTime.now();
+    final marked = meeting.copyWith(
+      deletedAt: now,
+      updatedAt: now,
+      version: meeting.version + 1,
+    );
+    await upsert(marked);
     final file = File(meeting.audioPath);
     if (await file.exists()) {
       await file.delete();
+    }
+  }
+
+  /// Hard delete local rows (used after sync has already marked deleted remotely).
+  Future<void> delete(Meeting meeting) async {
+    await softDelete(meeting);
+  }
+
+  Future<void> applyRemoteMeeting({
+    required Meeting meeting,
+    required MeetingTranscript transcript,
+    MeetingSummary? summary,
+  }) async {
+    await upsert(meeting);
+    if (meeting.deletedAt != null) {
+      return;
+    }
+    await saveTranscript(meeting.id, transcript);
+    if (summary != null) {
+      await saveSummary(summary);
     }
   }
 }

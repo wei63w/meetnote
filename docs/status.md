@@ -2,7 +2,7 @@
 
 | 字段 | 内容 |
 |------|------|
-| 文档版本 | v1.2 |
+| 文档版本 | v1.3 |
 | 更新日期 | 2026-12-17 |
 | 对应 PRD | [PRD v0.6](./PRD.md) |
 | 对应架构 | [architecture v0.3](./architecture.md) |
@@ -12,8 +12,8 @@
 
 ## 1. 一句话结论
 
-**P0 MVP 主路径已闭环：** 手机「录音 → 分析出对话 → 生成会议总结」。  
-ASR 可用 Mock 或 FunASR；总结支持云 API（BYOK）与本地 LLM。网页端 / 同步 / 电脑端仍属 P1 / P2。
+**P0 MVP 已闭环；P1 会议存储与整场同步已落地后端 + 移动端开关。**  
+网页端 Flutter Web UI 仍待做；电脑端属 P2。
 
 ---
 
@@ -44,7 +44,9 @@ ASR 可用 Mock 或 FunASR；总结支持云 API（BYOK）与本地 LLM。网页
 | OpenAPI 草稿 | ✅ | Job API |
 | Docker Compose | ✅ | Mock 默认；可选 `deploy/Dockerfile.funasr` |
 | 移动端总结 LLM 客户端 | ✅ | OpenAI 兼容直连 |
-| 网页端 / 会议存储 / 同步 | ⬜ | P1 |
+| 会议存储 API（meetings / sync / llm 转发） | ✅ | 后端 v0.2 |
+| 移动端整场同步开关 | ✅ | 设置中默认关闭 |
+| 网页端 Flutter Web | ⬜ | P1 剩余 |
 | 电脑端 Tauri | ⬜ | P2 |
 
 ### 2.3 对照架构「推荐开发顺序」
@@ -53,7 +55,7 @@ ASR 可用 Mock 或 FunASR；总结支持云 API（BYOK）与本地 LLM。网页
 |------|------|------|
 | 1–4 | 后端骨架、录音、Job 联调、FunASR | ✅ |
 | 5 | 移动端总结：云 BYOK + 本地 LLM | ✅ |
-| 6 | P1：会议存储、同步、Flutter Web | ⬜ |
+| 6 | P1：会议存储、同步、Flutter Web | 🟡 存储+同步已做，Web 待做 |
 | 7 | P2：Tauri、系统音频 | ⬜ |
 
 ---
@@ -70,7 +72,11 @@ ASR 可用 Mock 或 FunASR；总结支持云 API（BYOK）与本地 LLM。网页
 
 ### 阶段 B — P1
 
-会议存储（Postgres）、整场同步、Flutter Web、网页端 LLM 转发。
+- ✅ 会议存储 API、`POST /v1/sync`、`/v1/llm/chat|test`  
+- ✅ 移动端同步开关与立即同步  
+- ⬜ Flutter Web 界面与随后端静态部署  
+
+仓库已公开：https://github.com/wei63w/meetnote
 
 ### 阶段 C — P2
 
@@ -99,3 +105,4 @@ Tauri 壳、系统音频、本机 Ollama 探测、可选内置后端。
 | v1.0 | 2026-12-16 | 首版盘点 |
 | v1.1 | 2026-12-16 | P0 总结与体验补齐；标记 MVP 主路径闭环 |
 | v1.2 | 2026-12-17 | 导入音频、转写语言、FunASR Docker、后台续录说明 |
+| v1.3 | 2026-12-17 | P1 会议存储 + 同步；仓库公开 |

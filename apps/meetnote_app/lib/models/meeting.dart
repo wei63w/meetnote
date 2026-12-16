@@ -28,6 +28,9 @@ class Meeting {
     required this.status,
     required this.audioPath,
     this.updatedAt,
+    this.language = 'zh',
+    this.version = 1,
+    this.deletedAt,
   });
 
   final String id;
@@ -37,6 +40,9 @@ class Meeting {
   final MeetingStatus status;
   final String audioPath;
   final DateTime? updatedAt;
+  final String language;
+  final int version;
+  final DateTime? deletedAt;
 
   Duration get duration => Duration(milliseconds: durationMs);
 
@@ -46,6 +52,10 @@ class Meeting {
     MeetingStatus? status,
     String? audioPath,
     DateTime? updatedAt,
+    String? language,
+    int? version,
+    DateTime? deletedAt,
+    bool clearDeletedAt = false,
   }) {
     return Meeting(
       id: id,
@@ -55,6 +65,9 @@ class Meeting {
       status: status ?? this.status,
       audioPath: audioPath ?? this.audioPath,
       updatedAt: updatedAt ?? this.updatedAt,
+      language: language ?? this.language,
+      version: version ?? this.version,
+      deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
     );
   }
 
@@ -67,6 +80,9 @@ class Meeting {
       'status': status.name,
       'audio_path': audioPath,
       'updated_at': (updatedAt ?? startedAt).toIso8601String(),
+      'language': language,
+      'version': version,
+      'deleted_at': deletedAt?.toIso8601String(),
     };
   }
 
@@ -79,6 +95,9 @@ class Meeting {
       status: MeetingStatus.fromStorage(map['status']! as String),
       audioPath: map['audio_path']! as String,
       updatedAt: DateTime.tryParse(map['updated_at'] as String? ?? ''),
+      language: (map['language'] as String?) ?? 'zh',
+      version: (map['version'] as int?) ?? 1,
+      deletedAt: DateTime.tryParse(map['deleted_at'] as String? ?? ''),
     );
   }
 }
